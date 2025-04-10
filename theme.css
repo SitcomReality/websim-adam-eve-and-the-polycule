@@ -70,15 +70,32 @@ body {
   border: 2px solid rgba(255, 255, 255, 0.2);
   box-shadow: 0 0 10px rgba(255, 255, 255, 0.1), /* Soft inner glow */
               0 3px 5px rgba(0,0,0,0.3); /* Deeper shadow for depth */
-  transition: box-shadow 0.3s ease, border-color 0.3s ease; /* Smooth hover */
+  transition: box-shadow 0.3s ease, border-color 0.3s ease, background-color 0.3s ease; /* Smooth hover */
+  background-color: rgba(255, 255, 255, 0.05); /* Slight base fill */
 }
-.player:hover .player-avatar {
+.player:not(.npc):hover .player-avatar { /* Only apply hover to non-NPC players */
     box-shadow: 0 0 15px var(--eden-glow), 0 4px 8px rgba(0,0,0,0.4);
     border-color: var(--eden-glow);
 }
 .player-avatar.self {
   border-color: var(--self-border-color);
   box-shadow: 0 0 15px var(--self-border-color), 0 3px 5px rgba(0,0,0,0.3);
+}
+
+/* NPC Specific Styling */
+.player.npc .player-avatar {
+    border-color: rgba(175, 238, 238, 0.4); /* Pale turquoise border */
+    /* Use a subtle gradient instead of image if no avatarUrl provided */
+    background-image: radial-gradient(ellipse at center, rgba(175, 238, 238, 0.3) 0%, rgba(72, 118, 118, 0.1) 70%);
+    box-shadow: 0 0 8px rgba(175, 238, 238, 0.3), 0 2px 3px rgba(0,0,0,0.2);
+    opacity: 0.85; /* Slightly faded */
+    cursor: default; /* Indicate non-interactive */
+}
+
+.player.npc .player-name {
+    color: rgba(224, 240, 255, 0.7); /* Slightly dimmer text */
+    font-style: italic;
+    opacity: 0.8;
 }
 
 .player-name {

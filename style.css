@@ -53,9 +53,14 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  pointer-events: all;
-  cursor: pointer;
+  /* pointer-events: all; by default, controlled by JS for NPCs */
+  /* cursor: pointer; by default, controlled by JS for NPCs */
   z-index: 3; /* Above background effects and connections */
+}
+
+.player:not(.npc) { 
+    pointer-events: all;
+    cursor: pointer;
 }
 
 .player-avatar {
