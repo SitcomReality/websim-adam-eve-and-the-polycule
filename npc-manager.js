@@ -1,11 +1,10 @@
-// npc-manager.js
-
 // --- NPC Constants ---
 const TARGET_NUM_NPCS = 3;
 const NPC_ID_PREFIX = 'npc-';
 const NPC_UPDATE_INTERVAL = 100; // ms between NPC position updates by master
 const NPC_SPEED = 0.5; // Percentage per update interval step
 const NPC_NAMES = ["Wisp", "Glimmer", "Echo", "Shade", "Aura", "Sprite"];
+const NPC_ROOM_STATE_KEY = 'npcs'; // Key in roomState for NPC data
 
 // --- Helper Functions ---
 function getRandomName() {
@@ -27,6 +26,7 @@ export class NpcManager {
         this.isMasterClient = false;
         this.npcUpdateIntervalId = null;
         this.localNpcTargets = {}; // { npcId: { targetX: %, targetY: % } }
+        console.log("NpcManager created");
     }
 
     // Determines if the current client should manage NPCs
@@ -44,23 +44,20 @@ export class NpcManager {
             console.log("Relinquishing NPC master client role.");
             this.stopNpcUpdates();
             this.localNpcTargets = {}; // Clear local state
+        } else if (newMasterStatus && this.isMasterClient) {
+            // If already master, ensure management is initialized (e.g., after reconnect)
+            this.initializeNpcManagement();
         }
     }
 
-    // Master client initializes/validates NPC presence
+    // Master client initializes/validates NPC state in roomState
     initializeNpcManagement() {
         if (!this.isMasterClient) return;
+        console.log("Master client initializing NPC management...");
 
-        const currentNpcs = {};
-        let npcCount = 0;
-        for (const clientId in this.room.presence) {
-            if (clientId.startsWith(NPC_ID_PREFIX)) {
-                currentNpcs[clientId] = this.room.presence[clientId];
-                npcCount++;
-            }
-        }
-
-        const updates = {};
+        const currentNpcs = this.room.roomState[NPC_ROOM_STATE_KEY] || {};
+        let npcCount = Object.keys(currentNpcs).length;
+        const updates = { ...currentNpcs }; // Start with existing NPCs
 
         // Create missing NPCs
         if (npcCount < TARGET_NUM_NPCS) {
@@ -71,60 +68,60 @@ export class NpcManager {
                 const pos = getRandomPosition();
                 updates[npcId] = {
                     id: npcId,
-                    isNpc: true,
+                    // isNpc: true, // Implicit - they are in the npc state object
                     name: getRandomName(),
                     x: `${pos.x.toFixed(2)}%`,
                     y: `${pos.y.toFixed(2)}%`,
-                    likes: {} // NPCs don't interact for now
+                    // NPCs don't have likes or other presence-like states here
                 };
-                this.localNpcTargets[npcId] = getRandomPosition();
+                this.localNpcTargets[npcId] = getRandomPosition(); // Set initial target
+                npcCount++;
             }
         }
 
-        // Remove excess NPCs
-        const npcIds = Object.keys(currentNpcs).sort();
+        // Remove excess NPCs (mark for deletion by setting to null)
+        const npcIds = Object.keys(updates).sort(); // Get all potential IDs
         if (npcCount > TARGET_NUM_NPCS) {
             const excess = npcCount - TARGET_NUM_NPCS;
             console.log(`Removing ${excess} excess NPCs...`);
             for (let i = 0; i < excess; i++) {
                 const npcIdToRemove = npcIds[i];
-                updates[npcIdToRemove] = null; // Mark for deletion
+                updates[npcIdToRemove] = null; // Mark for deletion in roomState update
                 delete this.localNpcTargets[npcIdToRemove];
             }
         }
 
-        // Apply batched updates
-        if (Object.keys(updates).length > 0) {
-            console.log("Applying NPC initialization/cleanup updates:", updates);
-            this.room.updatePresence(updates);
-        } else {
-            // Ensure existing NPCs have targets if this client just became master
-            for (const npcId in currentNpcs) {
-                if (!this.localNpcTargets[npcId]) {
-                    this.localNpcTargets[npcId] = getRandomPosition();
-                }
+        // Apply batched updates to roomState
+        console.log("Applying NPC initialization/cleanup updates to roomState:", updates);
+        this.room.updateRoomState({ [NPC_ROOM_STATE_KEY]: updates });
+
+        // Ensure existing NPCs have targets if this client just became master
+        Object.keys(this.room.roomState[NPC_ROOM_STATE_KEY] || {}).forEach(npcId => {
+             if (!this.localNpcTargets[npcId]) {
+                this.localNpcTargets[npcId] = getRandomPosition();
             }
-        }
+        });
     }
 
     // Master client update loop for NPC movement
     npcUpdateLoop() {
         if (!this.isMasterClient) return;
 
+        const currentNpcs = this.room.roomState[NPC_ROOM_STATE_KEY] || {};
         const updates = {};
         let needsUpdate = false;
 
-        for (const clientId in this.room.presence) {
-            if (!clientId.startsWith(NPC_ID_PREFIX)) continue;
+        for (const npcId in currentNpcs) {
+            const npcData = currentNpcs[npcId];
+            if (!npcData) continue; // Skip null entries (marked for deletion)
 
-            const npcData = this.room.presence[clientId];
-            if (!npcData || !npcData.isNpc) continue;
+            let currentTarget = this.localNpcTargets[npcId];
 
-            let currentTarget = this.localNpcTargets[clientId];
-
+            // Assign a target if missing (e.g., new master takeover)
             if (!currentTarget) {
                 currentTarget = getRandomPosition();
-                this.localNpcTargets[clientId] = currentTarget;
+                this.localNpcTargets[npcId] = currentTarget;
+                 console.log(`Assigned initial target for NPC ${npcId}`);
             }
 
             const currentX = parseFloat(npcData.x || 50);
@@ -138,37 +135,50 @@ export class NpcManager {
 
             let newX = currentX;
             let newY = currentY;
+            let positionChanged = false;
 
             if (distance > NPC_SPEED) {
                 newX = currentX + (dx / distance) * NPC_SPEED;
                 newY = currentY + (dy / distance) * NPC_SPEED;
-                needsUpdate = true;
+                positionChanged = true;
             } else {
+                // Reached target, set new target
                 newX = targetX;
                 newY = targetY;
-                this.localNpcTargets[clientId] = getRandomPosition();
+                this.localNpcTargets[npcId] = getRandomPosition();
+                 console.log(`NPC ${npcId} reached target, assigning new one.`);
+                 // Check if position actually changed significantly before marking update
                 if (Math.abs(currentX - newX) > 0.01 || Math.abs(currentY - newY) > 0.01) {
-                    needsUpdate = true;
+                    positionChanged = true;
                 }
             }
 
-            if (needsUpdate) {
+            if (positionChanged) {
                 const newXStr = `${newX.toFixed(2)}%`;
                 const newYStr = `${newY.toFixed(2)}%`;
+                // Only add to updates if the string representation changed
                 if (npcData.x !== newXStr || npcData.y !== newYStr) {
-                    updates[clientId] = { x: newXStr, y: newYStr };
+                    updates[npcId] = { // Update only position
+                        ...npcData, // Keep existing data like name, id
+                        x: newXStr,
+                        y: newYStr
+                    };
+                    needsUpdate = true;
                 }
             }
         }
 
-        if (Object.keys(updates).length > 0) {
-            this.room.updatePresence(updates);
+        if (needsUpdate) {
+             // console.log("Sending NPC position updates:", updates);
+            this.room.updateRoomState({ [NPC_ROOM_STATE_KEY]: updates });
         }
     }
 
     startNpcUpdates() {
         if (!this.isMasterClient || this.npcUpdateIntervalId) return;
         console.log("Starting NPC update loop.");
+        // Run immediately once, then start interval
+        this.npcUpdateLoop();
         this.npcUpdateIntervalId = setInterval(() => this.npcUpdateLoop(), NPC_UPDATE_INTERVAL);
     }
 
@@ -177,17 +187,6 @@ export class NpcManager {
             console.log("Stopping NPC update loop.");
             clearInterval(this.npcUpdateIntervalId);
             this.npcUpdateIntervalId = null;
-        }
-    }
-
-    // Called when an NPC element is removed from the DOM, potentially indicating
-    // the NPC was removed from presence by another client or unexpectedly.
-    handleNpcRemoval(npcId) {
-        if (this.isMasterClient && npcId.startsWith(NPC_ID_PREFIX)) {
-            // Clean up local target if NPC is removed unexpectedly
-            delete this.localNpcTargets[npcId];
-            // Ensure NPC count is maintained
-            this.initializeNpcManagement();
         }
     }
 
@@ -200,9 +199,9 @@ export class NpcManager {
             this.stopNpcUpdates();
         } else if (document.visibilityState === 'visible') {
             console.log("Tab visible, resuming NPC updates.");
-            // Re-initialize and start updates in case state changed while hidden
-            this.initializeNpcManagement();
-            this.startNpcUpdates();
+            // Re-check master status and potentially re-initialize/start updates
+            this.checkMasterClient();
+            // Don't explicitly call initialize/start here, checkMasterClient handles it
         }
     }
 }

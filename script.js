@@ -2,6 +2,7 @@ import { NpcManager } from './npc-manager.js';
 
 const gameContainer = document.getElementById('game-container');
 const playersContainer = document.getElementById('players-container');
+const npcsContainer = document.createElement('div'); // Create a dedicated container for NPCs
 const connectionsSvg = document.getElementById('connections-svg');
 const instructionsToggle = document.getElementById('instructions-toggle');
 const instructionsPanel = document.getElementById('instructions-panel');
@@ -22,6 +23,7 @@ const PROXIMITY_STRENGTH_INCREASE = 0.5;
 const CONNECTION_DECAY_RATE = 0.2;
 const MIN_CONNECTION_STRENGTH_FOR_LINE = 10;
 const CONNECTION_STRENGTH_LEVELS = 5;
+const NPC_ROOM_STATE_KEY = 'npcs'; // Consistent key
 
 let targetX = null;
 let targetY = null;
@@ -33,32 +35,25 @@ function lerp(start, end, t) {
   return start * (1 - t) + end * t;
 }
 
+// --- Player Element Handling (from Presence) ---
 function updatePlayerElement(playerData, clientId) {
   let playerDiv = document.getElementById(clientId);
-  const isNpc = playerData?.isNpc || false;
+  const peerInfo = room.peers[clientId] || {}; // Get peer info for name/avatar
+  const isSelf = clientId === room.clientId;
 
-  if (!playerData) {
+  if (!playerData) { // Player disconnected or presence removed
     if (playerDiv) {
       playerDiv.remove();
-      if (npcManager) {
-          npcManager.handleNpcRemoval(clientId);
-      }
     }
     return;
   }
 
-  const peerInfo = room.peers[clientId] || {};
-  const isSelf = clientId === room.clientId;
-
+  // Create player element if it doesn't exist
   if (!playerDiv) {
     playerDiv = document.createElement('div');
     playerDiv.id = clientId;
     playerDiv.classList.add('player');
-    playerDiv.dataset.clientId = clientId;
-
-    if (isNpc) {
-        playerDiv.classList.add('npc');
-    }
+    playerDiv.dataset.clientId = clientId; // Keep for potential debugging
 
     const avatarDiv = document.createElement('div');
     avatarDiv.classList.add('player-avatar');
@@ -70,67 +65,128 @@ function updatePlayerElement(playerData, clientId) {
 
     playersContainer.appendChild(playerDiv);
 
-    if (!isNpc && !isSelf) {
+    // Add click listener for liking other players
+    if (!isSelf) {
         playerDiv.addEventListener('click', (event) => {
             event.stopPropagation();
             handlePlayerClick(clientId);
         });
-    } else if (isNpc) {
-        playerDiv.style.pointerEvents = 'none';
-        playerDiv.style.cursor = 'default';
-    } else { 
-        playerDiv.style.cursor = 'default'; 
+    } else {
+         playerDiv.style.cursor = 'default'; // Self is not clickable
     }
   }
 
+  // Update position
   playerDiv.style.left = `${playerData.x || 50}%`;
   playerDiv.style.top = `${playerData.y || 50}%`;
 
+  // Update appearance
   const avatarDiv = playerDiv.querySelector('.player-avatar');
   const nameDiv = playerDiv.querySelector('.player-name');
 
-  avatarDiv.style.backgroundImage = `url(${peerInfo.avatarUrl || playerData.avatarUrl || ''})`;
-  if (!peerInfo.avatarUrl && !playerData.avatarUrl && !isNpc) {
-      avatarDiv.style.backgroundColor = 'rgba(255, 255, 255, 0.1)';
+  avatarDiv.style.backgroundImage = `url(${peerInfo.avatarUrl || ''})`;
+  if (!peerInfo.avatarUrl) {
+      avatarDiv.style.backgroundColor = 'rgba(255, 255, 255, 0.1)'; // Default appearance
   }
-  nameDiv.textContent = peerInfo.username || playerData.name || 'Soul';
+  nameDiv.textContent = peerInfo.username || 'Soul'; // Use peer username
 
   avatarDiv.classList.toggle('self', isSelf);
-  playerDiv.classList.toggle('npc', isNpc);
-  avatarDiv.classList.toggle('npc-avatar', isNpc);
 
-  if (isNpc) {
-      playerDiv.style.pointerEvents = 'none';
-      playerDiv.style.cursor = 'default';
-  } else if (isSelf) {
-      playerDiv.style.pointerEvents = 'all'; 
-      playerDiv.style.cursor = 'default';
-  } else { 
-      playerDiv.style.pointerEvents = 'all';
-      playerDiv.style.cursor = 'pointer';
-  }
+   // Ensure correct cursor/pointer events based on self status
+   playerDiv.style.pointerEvents = 'all';
+   playerDiv.style.cursor = isSelf ? 'default' : 'pointer';
 }
 
-function updateAllPlayers() {
-  if (npcManager) {
-    npcManager.checkMasterClient();
+// --- NPC Element Handling (from RoomState) ---
+function updateNpcElement(npcData, npcId) {
+    let npcDiv = document.getElementById(npcId);
+
+    if (!npcData) { // NPC removed from roomState (set to null)
+        if (npcDiv) {
+            npcDiv.remove();
+        }
+        return;
+    }
+
+    // Create NPC element if it doesn't exist
+    if (!npcDiv) {
+        npcDiv = document.createElement('div');
+        npcDiv.id = npcId;
+        // Apply both 'player' for base layout and 'npc' for specific styling
+        npcDiv.classList.add('player', 'npc');
+        npcDiv.dataset.npcId = npcId; // Keep for potential debugging
+
+        const avatarDiv = document.createElement('div');
+        avatarDiv.classList.add('player-avatar'); // Use same class structure
+        npcDiv.appendChild(avatarDiv);
+
+        const nameDiv = document.createElement('div');
+        nameDiv.classList.add('player-name');
+        npcDiv.appendChild(nameDiv);
+
+        npcsContainer.appendChild(npcDiv); // Add to the dedicated NPC container
+
+        // NPCs are not interactive
+        npcDiv.style.pointerEvents = 'none';
+        npcDiv.style.cursor = 'default';
+    }
+
+    // Update position
+    npcDiv.style.left = `${npcData.x || 50}%`;
+    npcDiv.style.top = `${npcData.y || 50}%`;
+
+    // Update appearance (NPC specific)
+    const avatarDiv = npcDiv.querySelector('.player-avatar');
+    const nameDiv = npcDiv.querySelector('.player-name');
+
+    // NPCs typically won't have avatars from peerInfo, use styles
+    avatarDiv.style.backgroundImage = ''; // Clear any potential inherited background
+    nameDiv.textContent = npcData.name || 'Wisp';
+
+    // Ensure NPC specific classes are present (might be redundant but safe)
+    npcDiv.classList.add('npc');
+    avatarDiv.classList.add('npc-avatar'); // Add specific class if needed by theme.css
+}
+
+// Update all player elements based on current presence
+function updatePlayers() {
+  const currentPresence = room.presence;
+  const playerElements = playersContainer.querySelectorAll('.player'); // Only select direct children
+
+  // Update existing players and add new ones
+  for (const clientId in currentPresence) {
+    const playerData = currentPresence[clientId];
+    // Ensure we only process actual player presence, not accidental NPC data if any sneaks in
+    if (playerData && !clientId.startsWith('npc-')) { // Check prefix just in case
+         updatePlayerElement(playerData, clientId);
+    }
   }
 
-  for (const clientId in room.presence) {
-    updatePlayerElement(room.presence[clientId], clientId);
-  }
-
-  const currentElements = playersContainer.querySelectorAll('.player');
-  currentElements.forEach(el => {
-    if (!room.presence[el.id]) {
+  // Remove players that are no longer in presence
+  playerElements.forEach(el => {
+    if (!currentPresence[el.id]) {
       el.remove();
-       if (npcManager) {
-          npcManager.handleNpcRemoval(el.id);
-      }
     }
   });
+}
 
-  drawConnections();
+// Update all NPC elements based on roomState
+function updateNpcs(npcsData = {}) {
+    const currentNpcIds = new Set(Object.keys(npcsData).filter(id => npcsData[id] !== null));
+    const npcElements = npcsContainer.querySelectorAll('.player.npc');
+
+    // Update existing NPCs and add new ones
+    for (const npcId in npcsData) {
+        const npcData = npcsData[npcId];
+        updateNpcElement(npcData, npcId); // This function handles creation or update
+    }
+
+    // Remove NPC elements that are no longer in the state (or are null)
+    npcElements.forEach(el => {
+        if (!currentNpcIds.has(el.id)) {
+            el.remove();
+        }
+    });
 }
 
 function getStrengthClass(strength) {
@@ -141,16 +197,20 @@ function getStrengthClass(strength) {
 
 function drawConnections() {
     connectionsSvg.innerHTML = '';
-    const players = room.presence;
+    const players = room.presence; // Connections only between players (from presence)
     const clientIds = Object.keys(players);
     const drawnConnections = new Set();
 
     clientIds.forEach(clientIdA => {
         const playerA = players[clientIdA];
-        if (!playerA || typeof playerA.likes !== 'object' || playerA.x === undefined || playerA.y === undefined || playerA.isNpc) return;
+        // Ensure player A is valid and has 'likes' data
+        if (!playerA || typeof playerA.likes !== 'object' || playerA.x === undefined || playerA.y === undefined) return;
+
+        // NPCs (from roomState) don't form connections this way
+        // No need for isNpc check here as we iterate over presence
 
         const playerAElement = document.getElementById(clientIdA);
-        if (!playerAElement) return;
+        if (!playerAElement) return; // Make sure element exists
 
         const startX = playerA.x;
         const startY = playerA.y;
@@ -160,19 +220,23 @@ function drawConnections() {
             if (!connectionDataA || typeof connectionDataA.strength !== 'number') return;
 
             const playerB = players[clientIdB];
-            if (!playerB || typeof playerB.likes !== 'object' || playerB.x === undefined || playerB.y === undefined || playerB.isNpc) return;
+            // Ensure player B is valid and has 'likes' data
+            if (!playerB || typeof playerB.likes !== 'object' || playerB.x === undefined || playerB.y === undefined) return;
 
             const connectionDataB = playerB.likes[clientIdA];
+            // Mutual connection requires player B to also have a like entry for A
             if (!connectionDataB || typeof connectionDataB.strength !== 'number') return;
 
             const playerBElement = document.getElementById(clientIdB);
-            if (!playerBElement) return;
+            if (!playerBElement) return; // Make sure element exists
 
+            // Calculate combined strength for visual representation
             const combinedStrength = (connectionDataA.strength + connectionDataB.strength) / 2;
 
             const strengthClass = getStrengthClass(combinedStrength);
-            if (!strengthClass) return;
+            if (!strengthClass) return; // Don't draw if below threshold
 
+            // Avoid drawing the same connection twice
             const connectionId = [clientIdA, clientIdB].sort().join('-');
             if (drawnConnections.has(connectionId)) return;
 
@@ -186,6 +250,7 @@ function drawConnections() {
             line.setAttribute('y2', endY);
             line.classList.add('connection-line', strengthClass);
 
+            // Dynamic glow based on strength
             const baseGlowSize = (combinedStrength / MAX_CONNECTION_STRENGTH * 3) + 1;
             line.style.setProperty('--base-glow-size', `${baseGlowSize.toFixed(1)}px`);
 
@@ -195,34 +260,37 @@ function drawConnections() {
     });
 }
 
+
 function handlePlayerClick(targetClientId) {
+    // No need to check for NPCs here, click handlers are only added to player elements
     const targetPresence = room.presence[targetClientId];
-    if (!targetPresence || targetPresence.isNpc) {
-        console.log("Cannot interact with NPCs or invalid target.");
+    if (!targetPresence) {
+        console.log("Target player not found.");
         return;
     }
-    if (targetClientId === room.clientId) return;
+    if (targetClientId === room.clientId) return; // Cannot like self
 
     const selfPresence = room.presence[room.clientId] || {};
+    // Ensure 'likes' exists and is an object, create if not
     const currentLikes = (selfPresence.likes && typeof selfPresence.likes === 'object') ? { ...selfPresence.likes } : {};
-
-    const targetPlayer = room.presence[targetClientId];
-    if (!targetPlayer) return;
 
     const currentStrength = currentLikes[targetClientId]?.strength || 0;
     const newStrength = Math.min(MAX_CONNECTION_STRENGTH, currentStrength + CLICK_STRENGTH_BOOST);
 
+    // Update the specific like entry
     currentLikes[targetClientId] = { strength: newStrength };
 
     console.log(`Increased connection strength with ${targetClientId} to ${newStrength}`);
+    // Send the whole 'likes' object back
     room.updatePresence({ likes: currentLikes });
 
+    // Send like effect event
     room.send({
         type: 'like_effect',
         targetId: targetClientId,
-        x: targetPlayer.x || '50%',
-        y: targetPlayer.y || '50%',
-        echo: true
+        x: targetPresence.x || '50%', // Use target's position for effect location
+        y: targetPresence.y || '50%',
+        echo: true // Show effect to sender as well
     });
 }
 
@@ -232,6 +300,7 @@ function createLikeEffect(x, y) {
     effect.textContent = '💖';
     effect.style.left = x;
     effect.style.top = y;
+    // Add effect to the main players container, it's temporary
     playersContainer.appendChild(effect);
     setTimeout(() => {
         if (effect.parentNode) {
@@ -243,24 +312,26 @@ function createLikeEffect(x, y) {
 function updateConnectionStrengths() {
     const selfId = room.clientId;
     const selfPresence = room.presence[selfId];
-    if (!selfPresence || !selfPresence.x || !selfPresence.y) return;
+    if (!selfPresence || !selfPresence.x || !selfPresence.y) return; // Need self position
 
     const currentLikes = (selfPresence.likes && typeof selfPresence.likes === 'object') ? { ...selfPresence.likes } : {};
-    const updatedLikes = {};
+    const updatedLikes = {}; // Store changes here
     let needsUpdate = false;
 
     const selfX = parseFloat(selfPresence.x);
     const selfY = parseFloat(selfPresence.y);
 
-    const originalLikeKeys = new Set(Object.keys(currentLikes));
+    // Keep track of players we interacted with or had existing likes for
+    const processedPlayerIds = new Set(Object.keys(currentLikes));
 
+    // Iterate through all other players in presence
     for (const otherId in room.presence) {
-        if (otherId === selfId || room.presence[otherId].isNpc) continue;
+        if (otherId === selfId) continue; // Skip self
 
         const otherPresence = room.presence[otherId];
-        if (!otherPresence || !otherPresence.x || !otherPresence.y) continue;
+        if (!otherPresence || !otherPresence.x || !otherPresence.y) continue; // Skip players without position
 
-        originalLikeKeys.delete(otherId);
+        processedPlayerIds.add(otherId); // Mark this player as processed
 
         const otherX = parseFloat(otherPresence.x);
         const otherY = parseFloat(otherPresence.y);
@@ -272,6 +343,7 @@ function updateConnectionStrengths() {
         let currentStrength = currentLikes[otherId]?.strength || 0;
         let changed = false;
 
+        // Increase strength due to proximity
         if (distance < PROXIMITY_RADIUS_PERCENT) {
             const potentialStrength = Math.min(MAX_CONNECTION_STRENGTH, currentStrength + PROXIMITY_STRENGTH_INCREASE);
             if (potentialStrength > currentStrength) {
@@ -279,40 +351,57 @@ function updateConnectionStrengths() {
                 changed = true;
             }
         }
-
-        if (distance >= PROXIMITY_RADIUS_PERCENT && currentStrength > 0) {
+        // Decrease strength due to distance (decay)
+        else if (currentStrength > 0) { // Only decay if there's strength
             const potentialStrength = Math.max(0, currentStrength - CONNECTION_DECAY_RATE);
-            if (potentialStrength < currentStrength) {
+             if (potentialStrength < currentStrength) {
                 currentStrength = potentialStrength;
                 changed = true;
             }
         }
 
+        // If strength changed or was already positive, store the updated value
         if (changed || currentStrength > 0) {
-            updatedLikes[otherId] = { strength: Math.round(currentStrength * 10) / 10 };
-            if (!needsUpdate && JSON.stringify(updatedLikes[otherId]) !== JSON.stringify(currentLikes[otherId])) {
+            const newStrengthRounded = Math.round(currentStrength * 10) / 10;
+            // Only mark for update if the rounded value is different or it was newly added
+             if (!currentLikes[otherId] || newStrengthRounded !== (currentLikes[otherId]?.strength || 0)) {
+                 updatedLikes[otherId] = { strength: newStrengthRounded };
                  needsUpdate = true;
-            }
-        } else if (currentLikes[otherId]) {
-            updatedLikes[otherId] = null;
+             } else {
+                 // If no change, carry over the existing value implicitly by not setting it to null
+                 updatedLikes[otherId] = currentLikes[otherId];
+             }
+        }
+        // If strength became zero and existed before, mark for removal
+        else if (currentLikes[otherId] && currentStrength <= 0) {
+            updatedLikes[otherId] = null; // Mark for deletion
             needsUpdate = true;
         }
     }
 
-    originalLikeKeys.forEach(otherId => {
-        let currentStrength = currentLikes[otherId]?.strength || 0;
-        if (currentStrength > 0) {
-             currentStrength = Math.max(0, currentStrength - CONNECTION_DECAY_RATE);
+    // Apply decay to players who are no longer present but still have likes
+    Object.keys(currentLikes).forEach(likedId => {
+        if (!room.presence[likedId]) { // If the liked player is gone
+             processedPlayerIds.add(likedId); // Ensure it's processed for decay
+             let currentStrength = currentLikes[likedId]?.strength || 0;
              if (currentStrength > 0) {
-                updatedLikes[otherId] = { strength: Math.round(currentStrength * 10) / 10 };
-             } else {
-                updatedLikes[otherId] = null; 
+                 currentStrength = Math.max(0, currentStrength - CONNECTION_DECAY_RATE);
+                 if (currentStrength > 0) {
+                     updatedLikes[likedId] = { strength: Math.round(currentStrength * 10) / 10 };
+                 } else {
+                     updatedLikes[likedId] = null; // Remove if decayed to zero
+                 }
+                 needsUpdate = true;
              }
-             needsUpdate = true;
+        } else if (!updatedLikes.hasOwnProperty(likedId) && currentLikes[likedId] !== null) {
+            // If player exists but wasn't explicitly updated (e.g. far away, no change), keep existing value
+            updatedLikes[likedId] = currentLikes[likedId];
         }
     });
 
+
     if (needsUpdate) {
+        // console.log("Updating likes state:", updatedLikes);
         room.updatePresence({ likes: updatedLikes });
     }
 }
@@ -409,7 +498,7 @@ async function initializeGame() {
 
     npcManager.checkMasterClient();
 
-    updateAllPlayers();
+    updatePlayers();
 
     const selfPresence = room.presence[room.clientId];
     const initialX = selfPresence?.x || `${50 + (Math.random() - 0.5) * 40}%`;
@@ -421,7 +510,7 @@ async function initializeGame() {
     }
 
     room.subscribePresence((presence) => {
-      updateAllPlayers();
+      updatePlayers();
     });
 
     room.onmessage = (event) => {
@@ -437,7 +526,7 @@ async function initializeGame() {
                  if (playerElement) playerElement.remove();
                  setTimeout(() => {
                      npcManager.checkMasterClient();
-                     updateAllPlayers();
+                     updatePlayers();
                  }, 50);
                 break;
             case "like_effect":
