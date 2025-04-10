@@ -1,26 +1,37 @@
+/* style.css - Core Layout and Structure */
 body {
   margin: 0;
-  font-family: sans-serif;
-  background-color: #f0f0f0;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; /* Smoother font */
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   height: 100vh;
   overflow: hidden;
+  background-color: #1a1a2e; /* Dark base for contrast */
 }
 
 #game-container {
   width: 90vw;
-  height: 80vh;
-  max-width: 1000px;
-  max-height: 700px;
-  border: 1px solid #ccc;
-  position: relative; /* Ensure it's the positioning context for children */
-  background-color: #e0ffe0; /* Light green, garden-like */
+  height: 85vh; /* Slightly taller */
+  max-width: 1200px; /* Wider max */
+  max-height: 800px;
+  border: none; /* Remove default border, handled by theme */
+  position: relative;
   overflow: hidden;
   cursor: pointer;
-  touch-action: none; /* Prevent default touch behaviors */
+  touch-action: none;
+  border-radius: 15px; /* Soft rounded corners */
+  box-shadow: 0 0 30px rgba(100, 220, 255, 0.2); /* Subtle outer glow */
+}
+
+#background-effects {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    overflow: hidden; /* Keep particles contained */
+    z-index: 0; /* Behind players and connections */
 }
 
 #players-container {
@@ -29,150 +40,158 @@ body {
   left: 0;
   width: 100%;
   height: 100%;
-  pointer-events: none; /* Clicks go through to game-container */
+  pointer-events: none;
+  z-index: 2; /* Above connections */
 }
 
 .player {
   position: absolute;
-  width: 50px;
-  height: 70px; /* Adjusted for avatar + name */
-  transform: translate(-50%, -50%); /* Center the element */
-  transition: top 0.1s linear, left 0.1s linear;
+  width: 60px; /* Slightly larger */
+  height: 80px;
+  transform: translate(-50%, -50%);
+  transition: top 0.1s linear, left 0.1s linear; /* Keep smooth movement */
   display: flex;
   flex-direction: column;
   align-items: center;
-  pointer-events: all; /* Players can be clicked */
+  pointer-events: all;
   cursor: pointer;
+  z-index: 3; /* Above background effects and connections */
 }
 
 .player-avatar {
-  width: 50px;
-  height: 50px;
+  width: 55px; /* Adjusted size */
+  height: 55px;
   border-radius: 50%;
-  background-color: #ddd;
   background-size: cover;
   background-position: center;
-  border: 2px solid #555;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.2);
-}
-
-.player-avatar.self {
-  border-color: #007bff; /* Highlight self */
+  /* Theming (border, shadow, effects) moved to theme.css */
 }
 
 .player-name {
-  margin-top: 2px;
-  font-size: 10px;
-  color: #333;
-  background-color: rgba(255, 255, 255, 0.7);
-  padding: 1px 3px;
-  border-radius: 3px;
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 500;
   white-space: nowrap;
+  /* Theming (color, background) moved to theme.css */
 }
 
 #connections-svg {
   position: absolute;
   top: 0;
   left: 0;
+  width: 100%; /* Ensure SVG covers container */
+  height: 100%;
   pointer-events: none;
+  z-index: 1; /* Between background and players */
+  overflow: visible; /* Allow potential glow effects to extend slightly */
 }
 
 #connections-svg line {
-  stroke: rgba(255, 0, 0, 0.7); /* Slightly more opaque red for mutual likes */
-  stroke-width: 3; /* Slightly thicker */
-  /* Removed transition for lines as it caused visual glitches with frequent updates */
+   /* Styling moved to theme.css */
+   /* Base structure, positioning is handled by JS */
 }
 
 #instructions-toggle {
   position: absolute;
-  top: 15px;
-  right: 15px;
-  width: 30px;
-  height: 30px;
-  background-color: rgba(0, 0, 0, 0.5);
-  color: white;
+  top: 20px;
+  right: 20px;
+  width: 35px;
+  height: 35px;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 20px;
+  font-size: 22px;
   font-weight: bold;
   cursor: pointer;
-  z-index: 1001; /* Above game elements */
-  user-select: none; /* Prevent text selection */
+  z-index: 1001;
+  user-select: none;
+  /* Theming (color, background) moved to theme.css */
+  transition: transform 0.2s ease, background-color 0.2s ease; /* Smooth interaction */
 }
+
+#instructions-toggle:hover {
+    transform: scale(1.1);
+}
+
 
 #instructions-panel {
   position: absolute;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  width: 80%;
-  max-width: 400px;
-  background-color: rgba(255, 255, 255, 0.95);
-  border: 1px solid #ccc;
-  border-radius: 8px;
-  padding: 20px;
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+  width: 85%;
+  max-width: 450px;
+  border-radius: 12px;
+  padding: 25px 30px;
+  box-shadow: 0 5px 25px rgba(0, 0, 0, 0.3);
   z-index: 1000;
   transition: opacity 0.3s ease, transform 0.3s ease;
+   /* Theming (color, background) moved to theme.css */
 }
 
 #instructions-panel.hidden {
   opacity: 0;
   transform: translate(-50%, -50%) scale(0.9);
-  pointer-events: none; /* Prevent interaction when hidden */
+  pointer-events: none;
 }
 
 #instructions-panel h2 {
   margin-top: 0;
+  margin-bottom: 15px;
   text-align: center;
-  color: #333;
+  font-size: 1.6em;
+  font-weight: 600;
+}
+
+#instructions-panel p {
+    line-height: 1.6;
+    margin-bottom: 15px;
 }
 
 #instructions-panel ul {
-  padding-left: 20px;
+  padding-left: 25px;
+   list-style: none; /* Use custom bullet points or keep clean */
 }
-
 #instructions-panel li {
-    margin-bottom: 8px;
-    color: #555;
+    margin-bottom: 10px;
+    line-height: 1.5;
+    position: relative;
+}
+/* Optional: Add custom bullets in theme.css */
+/* #instructions-panel li::before { ... } */
+
+
+#instructions-panel strong {
+    font-weight: 600;
 }
 
 #close-instructions {
   position: absolute;
-  top: 10px;
-  right: 10px;
+  top: 12px;
+  right: 12px;
   background: none;
   border: none;
-  font-size: 20px;
-  font-weight: bold;
-  color: #888;
+  font-size: 28px; /* Larger */
+  font-weight: 300; /* Lighter weight for '×' */
   cursor: pointer;
+  line-height: 1;
+  padding: 5px;
+  /* Theming (color) moved to theme.css */
+   transition: transform 0.2s ease, color 0.2s ease;
 }
 #close-instructions:hover {
-    color: #333;
+   transform: rotate(90deg);
 }
 
-/* Style for the like effect */
+
+/* Base style for like effect - Animation defined in theme.css */
 .like-effect {
     position: absolute;
-    font-size: 24px; /* Adjust size as needed */
-    color: red;
+    font-size: 32px; /* Larger heart */
     pointer-events: none;
     user-select: none;
-    animation: fadeOutZoom 0.6s ease-out forwards;
-    z-index: 10; /* Above connections, potentially below players depending on desired effect */
-    transform: translate(-50%, -50%); /* Center the emoji */
-}
-
-@keyframes fadeOutZoom {
-    from {
-        opacity: 1;
-        transform: translate(-50%, -50%) scale(1);
-    }
-    to {
-        opacity: 0;
-        transform: translate(-50%, -50%) scale(1.5);
-    }
+    z-index: 10;
+    transform: translate(-50%, -50%);
+    /* Animation and color defined in theme.css */
 }

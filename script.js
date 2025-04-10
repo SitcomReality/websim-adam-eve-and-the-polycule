@@ -4,12 +4,13 @@ const connectionsSvg = document.getElementById('connections-svg');
 const instructionsToggle = document.getElementById('instructions-toggle');
 const instructionsPanel = document.getElementById('instructions-panel');
 const closeInstructionsButton = document.getElementById('close-instructions');
+const backgroundEffectsContainer = document.getElementById('background-effects'); // For potential future JS control
 
 const room = new WebsimSocket(); // Assume WebsimSocket is globally available
 
-const PLAYER_SPEED = 3; // Pixels per frame (approx)
+const PLAYER_SPEED = 2; // Pixels per frame - slightly slower for a more ethereal feel
 const UPDATE_INTERVAL = 50; // ms between presence updates
-const LIKE_EFFECT_DURATION = 600; // ms, should match CSS animation
+const LIKE_EFFECT_DURATION = 600; // ms, should match CSS animation ('heartBeatFade')
 
 let targetX = null;
 let targetY = null;
@@ -43,7 +44,7 @@ function updatePlayerElement(playerData, clientId) {
     const avatarDiv = document.createElement('div');
     avatarDiv.classList.add('player-avatar');
     if (isSelf) {
-      avatarDiv.classList.add('self');
+      avatarDiv.classList.add('self'); // CSS targets this for self-highlight
     }
     playerDiv.appendChild(avatarDiv);
 
@@ -66,12 +67,20 @@ function updatePlayerElement(playerData, clientId) {
   playerDiv.style.left = `${playerData.x || 50}%`;
   playerDiv.style.top = `${playerData.y || 50}%`;
 
-  // Update appearance
+  // Update appearance (Avatar URL and Name)
   const avatarDiv = playerDiv.querySelector('.player-avatar');
   const nameDiv = playerDiv.querySelector('.player-name');
 
   avatarDiv.style.backgroundImage = `url(${peerInfo.avatarUrl || ''})`;
-  nameDiv.textContent = peerInfo.username || 'Guest';
+  // Use username or a placeholder if missing
+  nameDiv.textContent = peerInfo.username || 'Soul'; // Thematic placeholder
+
+  // Ensure 'self' class is correctly applied/removed if identity changes (unlikely but safe)
+  if (isSelf) {
+      avatarDiv.classList.add('self');
+  } else {
+      avatarDiv.classList.remove('self');
+  }
 }
 
 function updateAllPlayers() {
@@ -101,42 +110,54 @@ function drawConnections() {
 
     clientIds.forEach(clientIdA => {
         const playerA = players[clientIdA];
-        if (!playerA || !playerA.likes) return;
+        // Ensure player data and necessary coords/likes exist
+        if (!playerA || !playerA.likes || playerA.x === undefined || playerA.y === undefined) return;
 
-        const startX = parseFloat(playerA.x || 50);
-        const startY = parseFloat(playerA.y || 50);
+        const playerAElement = document.getElementById(clientIdA);
+        if (!playerAElement) return; // Ensure element exists for position calculation
+
+        // Use percentage directly from presence data
+        const startX = playerA.x;
+        const startY = playerA.y;
+
 
         Object.keys(playerA.likes).forEach(clientIdB => {
             // Check if A likes B
             if (!playerA.likes[clientIdB]) return;
 
             const playerB = players[clientIdB];
-            // Check if B exists and B likes A (mutual like)
-            if (!playerB || !playerB.likes || !playerB.likes[clientIdA]) return;
+            // Check if B exists, B likes A (mutual like), and B has position
+            if (!playerB || !playerB.likes || !playerB.likes[clientIdA] || playerB.x === undefined || playerB.y === undefined) return;
+
+            const playerBElement = document.getElementById(clientIdB);
+            if (!playerBElement) return;
 
             // Ensure we haven't drawn this connection already (A->B is same as B->A)
             const connectionId = [clientIdA, clientIdB].sort().join('-');
             if (drawnConnections.has(connectionId)) return;
 
-            const endX = parseFloat(playerB.x || 50);
-            const endY = parseFloat(playerB.y || 50);
+            const endX = playerB.x;
+            const endY = playerB.y;
 
             const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-            line.setAttribute('x1', `${startX}%`);
-            line.setAttribute('y1', `${startY}%`);
-            line.setAttribute('x2', `${endX}%`);
-            line.setAttribute('y2', `${endY}%`);
+            // Set attributes using percentages directly
+            line.setAttribute('x1', startX);
+            line.setAttribute('y1', startY);
+            line.setAttribute('x2', endX);
+            line.setAttribute('y2', endY);
+            // Class for styling is handled in theme.css
             connectionsSvg.appendChild(line);
             drawnConnections.add(connectionId); // Mark as drawn
         });
     });
 }
 
+
 function handlePlayerClick(targetClientId) {
     if (targetClientId === room.clientId) return; // Cannot like self
 
-    console.log(`Clicked on player: ${targetClientId}`);
-    const selfPresence = room.presence[room.clientId] || { likes: {} }; // Ensure likes exists
+    // console.log(`Clicked on player: ${targetClientId}`); // Keep console clean
+    const selfPresence = room.presence[room.clientId] || { likes: {}, x: '50%', y: '50%' }; // Ensure defaults
     const currentLikes = selfPresence.likes || {};
     const targetPlayer = room.presence[targetClientId];
 
@@ -147,23 +168,23 @@ function handlePlayerClick(targetClientId) {
 
     // Toggle like status
     const newLikes = { ...currentLikes };
-    const isCurrentlyLiked = !!newLikes[targetClientId]; // Check if currently liked
+    const isCurrentlyLiked = !!newLikes[targetClientId];
 
     if (isCurrentlyLiked) {
-        // Unlike: set to null or delete key. Websim handles null for deletion.
+        // Unlike: set to null for deletion by Websim
         newLikes[targetClientId] = null;
-        console.log(`Unliking ${targetClientId}`);
+        // console.log(`Unliking ${targetClientId}`);
     } else {
         // Like
         newLikes[targetClientId] = true;
-        console.log(`Liking ${targetClientId}`);
+        // console.log(`Liking ${targetClientId}`);
 
         // Send like effect event only when liking
         room.send({
             type: 'like_effect',
             targetId: targetClientId,
             // Send target player's current position for the effect
-            x: targetPlayer.x || '50%',
+            x: targetPlayer.x || '50%', // Use percentage strings
             y: targetPlayer.y || '50%',
             echo: true // Show effect for sender too
         });
@@ -175,15 +196,18 @@ function handlePlayerClick(targetClientId) {
 function createLikeEffect(x, y) {
     const effect = document.createElement('div');
     effect.classList.add('like-effect');
-    effect.textContent = '❤️'; // Heart emoji
-    effect.style.left = x;
+    effect.textContent = '💖'; // Using a slightly different heart
+    effect.style.left = x; // Assumes x, y are percentage strings like "50%"
     effect.style.top = y;
 
-    gameContainer.appendChild(effect);
+    // Append to playersContainer to ensure it's above connections
+    playersContainer.appendChild(effect);
 
-    // Remove the effect after the animation completes
+    // Remove the effect after the animation completes (duration from constant)
     setTimeout(() => {
-        effect.remove();
+        if (effect.parentNode) {
+            effect.remove();
+        }
     }, LIKE_EFFECT_DURATION);
 }
 
@@ -194,6 +218,7 @@ function gameLoop(timestamp) {
     return;
   }
 
+  // Use parseFloat to calculate distance and movement, but store as percentage string
   const currentX = parseFloat(selfPresence.x || 50);
   const currentY = parseFloat(selfPresence.y || 50);
 
@@ -201,41 +226,55 @@ function gameLoop(timestamp) {
   const dy = targetY - currentY;
   const distance = Math.sqrt(dx * dx + dy * dy);
 
+  // Calculate the speed relative to the container size (percentage per frame)
+  // This makes speed feel more consistent regardless of screen size
+  // Adjust the divisor (e.g., 1000) to control speed. Larger divisor = slower.
+  const speedPercentage = Math.min(PLAYER_SPEED, distance); // Use constant as max % move per frame
+
   let newX = currentX;
   let newY = currentY;
 
-  if (distance > PLAYER_SPEED) {
-    newX = currentX + (dx / distance) * PLAYER_SPEED;
-    newY = currentY + (dy / distance) * PLAYER_SPEED;
+  if (distance > 0.1) { // Threshold to stop movement
+      if (distance > speedPercentage) {
+         newX = currentX + (dx / distance) * speedPercentage;
+         newY = currentY + (dy / distance) * speedPercentage;
+      } else {
+         newX = targetX;
+         newY = targetY;
+      }
   } else {
-    newX = targetX;
-    newY = targetY;
-    targetX = null; // Reached destination
-    targetY = null;
+      newX = targetX;
+      newY = targetY;
+      targetX = null; // Reached destination
+      targetY = null;
   }
+
 
    // Update local element immediately for smoothness
    const selfElement = document.getElementById(room.clientId);
+   const newXStr = `${newX.toFixed(2)}%`;
+   const newYStr = `${newY.toFixed(2)}%`;
    if (selfElement) {
-       selfElement.style.left = `${newX}%`;
-       selfElement.style.top = `${newY}%`;
+       selfElement.style.left = newXStr;
+       selfElement.style.top = newYStr;
    }
 
   // Throttle presence updates
   if (timestamp - lastUpdateTime > UPDATE_INTERVAL) {
-    room.updatePresence({ x: `${newX.toFixed(2)}%`, y: `${newY.toFixed(2)}%` });
+    room.updatePresence({ x: newXStr, y: newYStr });
     lastUpdateTime = timestamp;
+     // Redraw connections only when sending updates (or significant changes)
+     drawConnections();
   }
 
-  // Only redraw connections if positions changed significantly (optional optimization)
-  drawConnections();
 
   if (targetX !== null || targetY !== null) {
     animationFrameId = requestAnimationFrame(gameLoop);
   } else {
-      // Ensure final position is sent
-      if (timestamp - lastUpdateTime > 0) { // Avoid double sending if already sent
-           room.updatePresence({ x: `${newX.toFixed(2)}%`, y: `${newY.toFixed(2)}%` });
+      // Ensure final position is sent if needed
+      if (selfPresence.x !== newXStr || selfPresence.y !== newYStr) {
+           room.updatePresence({ x: newXStr, y: newYStr });
+           drawConnections(); // Draw final connection state
       }
       animationFrameId = null;
   }
@@ -247,14 +286,18 @@ function handleContainerClick(event) {
   targetX = ((event.clientX - rect.left) / rect.width) * 100;
   targetY = ((event.clientY - rect.top) / rect.height) * 100;
 
-  // Clamp position within bounds (e.g., 2% margin)
-  const margin = 2.5; // To prevent going exactly to edge with 50px avatar
-  targetX = Math.max(margin, Math.min(100 - margin, targetX));
-  targetY = Math.max(margin, Math.min(100 - margin, targetY));
+  // Clamp position within bounds (adjust margin based on player size)
+  const playerWidthPercent = (60 / rect.width) * 100; // Approx player width %
+  const playerHeightPercent = (60 / rect.height) * 100; // Approx player height % (using avatar size)
+  const marginX = playerWidthPercent / 2 + 1; // Add 1% buffer
+  const marginY = playerHeightPercent / 2 + 1;
+
+  targetX = Math.max(marginX, Math.min(100 - marginX, targetX));
+  targetY = Math.max(marginY, Math.min(100 - marginY, targetY));
 
   // Start game loop if not already running
   if (animationFrameId === null) {
-    lastUpdateTime = 0; // Reset update timer
+    lastUpdateTime = performance.now(); // Use performance.now() for timing
     animationFrameId = requestAnimationFrame(gameLoop);
   }
 }
@@ -273,22 +316,21 @@ closeInstructionsButton.addEventListener('click', toggleInstructions);
 async function initializeGame() {
   try {
     await room.initialize();
-    console.log('Room initialized:', room.clientId);
-    console.log('Peers:', room.peers);
-    console.log('Initial Presence:', room.presence);
-    console.log('Initial Room State:', room.roomState);
+    console.log('Connected to Digital Eden:', room.clientId);
+    // console.log('Peers:', room.peers);
+    // console.log('Initial Presence:', room.presence);
+    // console.log('Initial Room State:', room.roomState);
 
     // Initial render
-    updateAllPlayers();
+    updateAllPlayers(); // Calls drawConnections implicitly
 
     // Set initial state if not set (position and empty likes object)
     const selfPresence = room.presence[room.clientId];
-    if (!selfPresence || !selfPresence.x || typeof selfPresence.likes === 'undefined') {
-        const initialX = selfPresence?.x || `${50 + (Math.random() - 0.5) * 40}%`;
-        const initialY = selfPresence?.y || `${50 + (Math.random() - 0.5) * 40}%`;
-        const initialLikes = selfPresence?.likes || {}; // Preserve existing likes if only position was missing
-        room.updatePresence({ x: initialX, y: initialY, likes: initialLikes });
-    }
+    // Ensure initial position is percentage string and likes object exists
+    const initialX = selfPresence?.x || `${50 + (Math.random() - 0.5) * 40}%`;
+    const initialY = selfPresence?.y || `${50 + (Math.random() - 0.5) * 40}%`;
+    const initialLikes = selfPresence?.likes || {}; // Preserve existing likes if only position was missing
+    room.updatePresence({ x: initialX, y: initialY, likes: initialLikes });
 
     // Subscribe to presence updates
     room.subscribePresence((presence) => {

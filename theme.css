@@ -1,0 +1,177 @@
+/* theme.css - "Digital Eden" Aesthetic */
+:root {
+  --eden-bg-start: #1a2a3a; /* Deep blue */
+  --eden-bg-end: #2a4a5a; /* Slightly lighter teal-blue */
+  --eden-glow: rgba(100, 220, 255, 0.7); /* Soft cyan glow */
+  --eden-particle: #afeeee; /* Pale turquoise for particles */
+  --eden-accent-primary: #ff8fab; /* Soft pink */
+  --eden-accent-secondary: #a7d8ff; /* Light sky blue */
+  --eden-text-light: #e0f0ff;
+  --eden-text-dark: #101820;
+  --connection-color: #ff6b81; /* Vibrant but soft red/pink */
+  --self-border-color: var(--eden-accent-secondary);
+  --panel-bg: rgba(15, 25, 40, 0.9); /* Dark translucent background */
+  --panel-border: rgba(100, 220, 255, 0.3);
+}
+
+body {
+  background: linear-gradient(135deg, var(--eden-bg-start), var(--eden-bg-end));
+}
+
+#game-container {
+  background: radial-gradient(ellipse at center, rgba(42, 74, 90, 0.8) 0%, rgba(26, 42, 58, 0.9) 70%),
+              linear-gradient(180deg, var(--eden-bg-start), var(--eden-bg-end));
+  box-shadow: 0 0 20px 5px rgba(100, 220, 255, 0.15), /* Inner glow */
+              inset 0 0 15px rgba(100, 220, 255, 0.1); /* Inner edge highlight */
+}
+
+/* Background Particles */
+#background-effects .particle {
+    position: absolute;
+    width: 4px;
+    height: 4px;
+    background-color: var(--eden-particle);
+    border-radius: 50%;
+    opacity: 0;
+    animation: float 20s infinite ease-in-out;
+    box-shadow: 0 0 5px var(--eden-particle);
+}
+
+/* Distribute particles randomly - use JS for true randomness, CSS is approximation */
+#background-effects .particle:nth-child(1) { left: 10%; top: 20%; animation-delay: 0s; animation-duration: 15s; }
+#background-effects .particle:nth-child(2) { left: 25%; top: 70%; animation-delay: 2s; animation-duration: 22s; width: 2px; height: 2px;}
+#background-effects .particle:nth-child(3) { left: 80%; top: 10%; animation-delay: 4s; animation-duration: 18s; width: 3px; height: 3px;}
+#background-effects .particle:nth-child(4) { left: 50%; top: 50%; animation-delay: 1s; animation-duration: 25s; }
+#background-effects .particle:nth-child(5) { left: 90%; top: 85%; animation-delay: 6s; animation-duration: 16s; }
+#background-effects .particle:nth-child(6) { left: 5%; top: 90%; animation-delay: 3s; animation-duration: 21s; width: 2px; height: 2px;}
+#background-effects .particle:nth-child(7) { left: 35%; top: 30%; animation-delay: 7s; animation-duration: 19s; }
+#background-effects .particle:nth-child(8) { left: 65%; top: 75%; animation-delay: 5s; animation-duration: 23s; width: 3px; height: 3px;}
+#background-effects .particle:nth-child(9) { left: 75%; top: 40%; animation-delay: 8s; animation-duration: 17s; }
+#background-effects .particle:nth-child(10) { left: 15%; top: 5%; animation-delay: 9s; animation-duration: 24s; width: 2px; height: 2px;}
+
+
+@keyframes float {
+    0%, 100% {
+        opacity: 0;
+        transform: translateY(0) scale(0.8);
+    }
+    10%, 90% {
+        opacity: 0.7;
+    }
+    50% {
+        opacity: 1;
+        transform: translateY(-20px) scale(1);
+    }
+}
+
+
+/* Player Styling */
+.player-avatar {
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.1), /* Soft inner glow */
+              0 3px 5px rgba(0,0,0,0.3); /* Deeper shadow for depth */
+  transition: box-shadow 0.3s ease, border-color 0.3s ease; /* Smooth hover */
+}
+.player:hover .player-avatar {
+    box-shadow: 0 0 15px var(--eden-glow), 0 4px 8px rgba(0,0,0,0.4);
+    border-color: var(--eden-glow);
+}
+.player-avatar.self {
+  border-color: var(--self-border-color);
+  box-shadow: 0 0 15px var(--self-border-color), 0 3px 5px rgba(0,0,0,0.3);
+}
+
+.player-name {
+  color: var(--eden-text-light);
+  background-color: rgba(0, 0, 0, 0.4);
+  padding: 2px 6px;
+  border-radius: 4px;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+}
+
+/* Connection Line Styling */
+#connections-svg line {
+  stroke: var(--connection-color);
+  stroke-width: 3;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 3px var(--connection-color)); /* Glow effect */
+  animation: pulse-line 2s infinite ease-in-out;
+}
+
+@keyframes pulse-line {
+  0%, 100% {
+    stroke-width: 3;
+    opacity: 0.8;
+  }
+  50% {
+    stroke-width: 4;
+    opacity: 1;
+  }
+}
+
+/* Instructions Panel Styling */
+#instructions-toggle {
+  background-color: rgba(255, 136, 170, 0.7); /* Soft pink accent */
+  color: var(--eden-text-dark);
+  box-shadow: 0 0 10px rgba(255, 136, 170, 0.5);
+}
+#instructions-toggle:hover {
+   background-color: rgba(255, 136, 170, 0.9);
+}
+
+#instructions-panel {
+  background-color: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  color: var(--eden-text-light);
+}
+
+#instructions-panel h2 {
+  color: var(--eden-accent-primary); /* Pink heading */
+  text-shadow: 0 0 5px var(--eden-accent-primary);
+}
+
+#instructions-panel strong {
+    color: var(--eden-accent-secondary); /* Blue highlight */
+}
+#instructions-panel li::before { /* Custom bullet */
+    content: '✧';
+    position: absolute;
+    left: -20px;
+    top: 1px;
+    color: var(--eden-accent-primary);
+    font-size: 1.1em;
+}
+
+
+#close-instructions {
+  color: var(--eden-text-light);
+}
+#close-instructions:hover {
+    color: var(--eden-accent-primary);
+    transform: rotate(90deg) scale(1.1);
+}
+
+/* Like Effect Styling */
+.like-effect {
+    color: var(--connection-color);
+    text-shadow: 0 0 8px var(--connection-color);
+    animation: heartBeatFade 0.6s ease-out forwards;
+}
+
+@keyframes heartBeatFade {
+    0% {
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(0.8);
+    }
+    30% {
+        transform: translate(-50%, -50%) scale(1.2);
+    }
+    60% {
+        transform: translate(-50%, -50%) scale(1);
+        opacity: 0.8;
+    }
+    100% {
+        opacity: 0;
+        transform: translate(-50%, -70%) scale(1.5); /* Float up slightly while fading */
+    }
+}

@@ -1,26 +1,40 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <title>Adam, Eve, and the Polycule</title>
+  <title>Adam, Eve, and the Polycule - Digital Eden</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="theme.css">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
 </head>
 <body>
   <div id="game-container">
+    <div id="background-effects">
+        <!-- Potential for animated background elements -->
+        <div class="particle"></div>
+        <div class="particle"></div>
+        <div class="particle"></div>
+        <div class="particle"></div>
+        <div class="particle"></div>
+        <div class="particle"></div>
+        <div class="particle"></div>
+        <div class="particle"></div>
+        <div class="particle"></div>
+        <div class="particle"></div>
+    </div>
     <svg id="connections-svg" width="100%" height="100%"></svg>
     <div id="players-container"></div>
   </div>
   <div id="instructions-toggle">?</div>
   <div id="instructions-panel" class="hidden">
-    <button id="close-instructions">X</button>
+    <button id="close-instructions">&times;</button> 
     <h2>How to Play</h2>
-    <p>Welcome to Adam, Eve, and the Polycule!</p>
+    <p>Welcome to the Digital Eden!</p>
     <ul>
-      <li><strong>Move:</strong> Click or tap anywhere on the green area to move your character.</li>
-      <li><strong>Connect/Like:</strong> Click or tap on another player's character to "like" them. A red line will appear connecting you. Click again to unlike.</li>
-      <li><strong>Goal:</strong> Connect with others and see the network grow!</li>
+      <li><strong>Move:</strong> Click or tap the shimmering ground to guide your essence.</li>
+      <li><strong>Connect/Like:</strong> Click or tap another player's aura to express affinity. A radiant line connects mutually linked souls. Click again to withdraw the connection.</li>
+      <li><strong>Goal:</strong> Weave a vibrant tapestry of connections and watch the Eden flourish!</li>
     </ul>
-    <p>Your character is highlighted with a blue border.</p>
+    <p>Your own aura glows with a unique light.</p>
   </div>
   <script type="importmap">
     {
