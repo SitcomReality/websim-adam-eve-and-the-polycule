@@ -1,6 +1,9 @@
 const gameContainer = document.getElementById('game-container');
 const playersContainer = document.getElementById('players-container');
 const connectionsSvg = document.getElementById('connections-svg');
+const instructionsToggle = document.getElementById('instructions-toggle');
+const instructionsPanel = document.getElementById('instructions-panel');
+const closeInstructionsButton = document.getElementById('close-instructions');
 
 const room = new WebsimSocket(); // Assume WebsimSocket is globally available
 
@@ -211,6 +214,23 @@ function handleContainerClick(event) {
   }
 }
 
+// --- Event Listeners ---
+
+function toggleInstructions() {
+    instructionsPanel.classList.toggle('hidden');
+}
+
+instructionsToggle.addEventListener('click', toggleInstructions);
+closeInstructionsButton.addEventListener('click', toggleInstructions);
+
+// Optional: Close instructions if clicking outside the panel
+// window.addEventListener('click', (event) => {
+//   if (!instructionsPanel.classList.contains('hidden') &&
+//       !instructionsPanel.contains(event.target) &&
+//       event.target !== instructionsToggle) {
+//     toggleInstructions();
+//   }
+// });
 
 // --- Initialization ---
 
@@ -300,4 +320,3 @@ async function initializeGame() {
 }
 
 initializeGame();
-
