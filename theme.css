@@ -12,6 +12,10 @@
   --self-border-color: var(--eden-accent-secondary);
   --panel-bg: rgba(15, 25, 40, 0.9); /* Dark translucent background */
   --panel-border: rgba(100, 220, 255, 0.3);
+  --connection-weak: rgba(255, 107, 129, 0.3);
+  --connection-medium: rgba(255, 107, 129, 0.6);
+  --connection-strong: rgba(255, 107, 129, 0.9);
+  --connection-max: #ff6b81;
 }
 
 body {
@@ -106,23 +110,58 @@ body {
   text-shadow: 0 1px 2px rgba(0,0,0,0.5);
 }
 
-/* Connection Line Styling */
-#connections-svg line {
-  stroke: var(--connection-color);
-  stroke-width: 3;
-  stroke-linecap: round;
-  filter: drop-shadow(0 0 3px var(--connection-color)); /* Glow effect */
-  animation: pulse-line 2s infinite ease-in-out;
+/* Connection Line Styling - Updated */
+#connections-svg line.connection-line {
+    stroke: var(--connection-color);
+    stroke-linecap: round;
+    filter: drop-shadow(0 0 2px var(--connection-color));
+    transition: stroke-width 0.5s ease, opacity 0.5s ease;
+    animation: pulse-line 2.5s infinite ease-in-out alternate;
+}
+
+/* Strength levels */
+#connections-svg line.connection-strength-1 {
+    stroke-width: 2;
+    opacity: 0.3;
+    filter: drop-shadow(0 0 1px var(--connection-weak));
+    animation-duration: 3.5s;
+}
+#connections-svg line.connection-strength-2 {
+    stroke-width: 2.5;
+    opacity: 0.5;
+    filter: drop-shadow(0 0 2px var(--connection-medium));
+    animation-duration: 3s;
+}
+#connections-svg line.connection-strength-3 {
+    stroke-width: 3;
+    opacity: 0.7;
+    filter: drop-shadow(0 0 3px var(--connection-strong));
+    animation-duration: 2.5s;
+}
+#connections-svg line.connection-strength-4 {
+    stroke-width: 3.5;
+    opacity: 0.9;
+    filter: drop-shadow(0 0 4px var(--connection-max));
+    animation-duration: 2s;
+}
+#connections-svg line.connection-strength-5 {
+    stroke-width: 4;
+    opacity: 1;
+    filter: drop-shadow(0 0 5px var(--connection-max));
+    animation-duration: 1.5s;
 }
 
 @keyframes pulse-line {
-  0%, 100% {
-    stroke-width: 3;
-    opacity: 0.8;
+  from {
+    /* stroke-width slightly smaller, less opacity */
+    /* Base values are set by strength class */
   }
-  50% {
-    stroke-width: 4;
-    opacity: 1;
+  to {
+     /* stroke-width slightly larger, full opacity */
+     /* Use transform scale for a subtle effect? Might be too much */
+     /* Opacity pulse is handled by the base opacity + animation */
+     /* Let's just vary the glow subtly */
+     filter: drop-shadow(0 0 calc(var(--base-glow-size, 2px) * 1.5) var(--connection-color));
   }
 }
 
@@ -150,6 +189,15 @@ body {
 #instructions-panel strong {
     color: var(--eden-accent-secondary); /* Blue highlight */
 }
+#instructions-panel ul ul { /* Nested list for connection strength details */
+    padding-left: 20px;
+    margin-top: 8px;
+    margin-bottom: 8px;
+}
+#instructions-panel ul ul li::before {
+    content: '▹'; /* Different bullet for sub-items */
+    color: var(--eden-accent-secondary);
+}
 #instructions-panel li::before { /* Custom bullet */
     content: '✧';
     position: absolute;
@@ -158,7 +206,6 @@ body {
     color: var(--eden-accent-primary);
     font-size: 1.1em;
 }
-
 
 #close-instructions {
   color: var(--eden-text-light);

@@ -17,10 +17,11 @@ const LIKE_EFFECT_DURATION = 600;
 const CONNECTION_STRENGTH_UPDATE_INTERVAL = 1000;
 const PROXIMITY_RADIUS_PERCENT = 20;
 const MAX_CONNECTION_STRENGTH = 100;
-const CLICK_STRENGTH_BOOST = 10;
-const PROXIMITY_STRENGTH_INCREASE = 1;
-const CONNECTION_DECAY_RATE = 0.1;
-const MIN_CONNECTION_STRENGTH_FOR_LINE = 5;
+const CLICK_STRENGTH_BOOST = 15;
+const PROXIMITY_STRENGTH_INCREASE = 0.5;
+const CONNECTION_DECAY_RATE = 0.2;
+const MIN_CONNECTION_STRENGTH_FOR_LINE = 10;
+const CONNECTION_STRENGTH_LEVELS = 5;
 
 let targetX = null;
 let targetY = null;
@@ -61,12 +62,6 @@ function updatePlayerElement(playerData, clientId) {
 
     const avatarDiv = document.createElement('div');
     avatarDiv.classList.add('player-avatar');
-    if (isSelf) {
-      avatarDiv.classList.add('self');
-    }
-    if (isNpc) {
-        avatarDiv.classList.add('npc-avatar');
-    }
     playerDiv.appendChild(avatarDiv);
 
     const nameDiv = document.createElement('div');
@@ -75,15 +70,16 @@ function updatePlayerElement(playerData, clientId) {
 
     playersContainer.appendChild(playerDiv);
 
-    if (!isNpc) {
+    if (!isNpc && !isSelf) {
         playerDiv.addEventListener('click', (event) => {
             event.stopPropagation();
-            if (!isSelf) {
-                handlePlayerClick(clientId);
-            }
+            handlePlayerClick(clientId);
         });
-    } else {
+    } else if (isNpc) {
         playerDiv.style.pointerEvents = 'none';
+        playerDiv.style.cursor = 'default';
+    } else { 
+        playerDiv.style.cursor = 'default'; 
     }
   }
 
@@ -94,21 +90,24 @@ function updatePlayerElement(playerData, clientId) {
   const nameDiv = playerDiv.querySelector('.player-name');
 
   avatarDiv.style.backgroundImage = `url(${peerInfo.avatarUrl || playerData.avatarUrl || ''})`;
+  if (!peerInfo.avatarUrl && !playerData.avatarUrl && !isNpc) {
+      avatarDiv.style.backgroundColor = 'rgba(255, 255, 255, 0.1)';
+  }
   nameDiv.textContent = peerInfo.username || playerData.name || 'Soul';
 
-  if (isSelf) {
-      avatarDiv.classList.add('self');
-  } else {
-      avatarDiv.classList.remove('self');
-  }
+  avatarDiv.classList.toggle('self', isSelf);
+  playerDiv.classList.toggle('npc', isNpc);
+  avatarDiv.classList.toggle('npc-avatar', isNpc);
+
   if (isNpc) {
-      playerDiv.classList.add('npc');
-      avatarDiv.classList.add('npc-avatar');
       playerDiv.style.pointerEvents = 'none';
-  } else {
-      playerDiv.classList.remove('npc');
-      avatarDiv.classList.remove('npc-avatar');
+      playerDiv.style.cursor = 'default';
+  } else if (isSelf) {
+      playerDiv.style.pointerEvents = 'all'; 
+      playerDiv.style.cursor = 'default';
+  } else { 
       playerDiv.style.pointerEvents = 'all';
+      playerDiv.style.cursor = 'pointer';
   }
 }
 
@@ -135,9 +134,9 @@ function updateAllPlayers() {
 }
 
 function getStrengthClass(strength) {
-    if (strength < MAX_CONNECTION_STRENGTH / 3) return 'connection-weak';
-    if (strength < (MAX_CONNECTION_STRENGTH * 2) / 3) return 'connection-medium';
-    return 'connection-strong';
+    if (strength < MIN_CONNECTION_STRENGTH_FOR_LINE) return null;
+    const level = Math.ceil((strength / MAX_CONNECTION_STRENGTH) * CONNECTION_STRENGTH_LEVELS);
+    return `connection-strength-${Math.max(1, Math.min(level, CONNECTION_STRENGTH_LEVELS))}`;
 }
 
 function drawConnections() {
@@ -148,7 +147,7 @@ function drawConnections() {
 
     clientIds.forEach(clientIdA => {
         const playerA = players[clientIdA];
-        if (!playerA || typeof playerA.likes !== 'object' || playerA.x === undefined || playerA.y === undefined) return;
+        if (!playerA || typeof playerA.likes !== 'object' || playerA.x === undefined || playerA.y === undefined || playerA.isNpc) return;
 
         const playerAElement = document.getElementById(clientIdA);
         if (!playerAElement) return;
@@ -158,15 +157,21 @@ function drawConnections() {
 
         Object.keys(playerA.likes).forEach(clientIdB => {
             const connectionDataA = playerA.likes[clientIdB];
-            if (!connectionDataA || typeof connectionDataA.strength !== 'number' || connectionDataA.strength < MIN_CONNECTION_STRENGTH_FOR_LINE) return;
+            if (!connectionDataA || typeof connectionDataA.strength !== 'number') return;
 
             const playerB = players[clientIdB];
-            if (!playerB || typeof playerB.likes !== 'object' || playerB.x === undefined || playerB.y === undefined) return;
+            if (!playerB || typeof playerB.likes !== 'object' || playerB.x === undefined || playerB.y === undefined || playerB.isNpc) return;
+
             const connectionDataB = playerB.likes[clientIdA];
-            if (!connectionDataB || typeof connectionDataB.strength !== 'number' || connectionDataB.strength < MIN_CONNECTION_STRENGTH_FOR_LINE) return;
+            if (!connectionDataB || typeof connectionDataB.strength !== 'number') return;
 
             const playerBElement = document.getElementById(clientIdB);
             if (!playerBElement) return;
+
+            const combinedStrength = (connectionDataA.strength + connectionDataB.strength) / 2;
+
+            const strengthClass = getStrengthClass(combinedStrength);
+            if (!strengthClass) return;
 
             const connectionId = [clientIdA, clientIdB].sort().join('-');
             if (drawnConnections.has(connectionId)) return;
@@ -174,14 +179,16 @@ function drawConnections() {
             const endX = playerB.x;
             const endY = playerB.y;
 
-            const combinedStrength = (connectionDataA.strength + connectionDataB.strength) / 2;
-
             const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
             line.setAttribute('x1', startX);
             line.setAttribute('y1', startY);
             line.setAttribute('x2', endX);
             line.setAttribute('y2', endY);
-            line.classList.add('connection-line', getStrengthClass(combinedStrength));
+            line.classList.add('connection-line', strengthClass);
+
+            const baseGlowSize = (combinedStrength / MAX_CONNECTION_STRENGTH * 3) + 1;
+            line.style.setProperty('--base-glow-size', `${baseGlowSize.toFixed(1)}px`);
+
             connectionsSvg.appendChild(line);
             drawnConnections.add(connectionId);
         });
@@ -196,21 +203,19 @@ function handlePlayerClick(targetClientId) {
     }
     if (targetClientId === room.clientId) return;
 
-    const selfPresence = room.presence[room.clientId] || { likes: {}, x: '50%', y: '50%' };
-    const currentLikes = selfPresence.likes || {};
+    const selfPresence = room.presence[room.clientId] || {};
+    const currentLikes = (selfPresence.likes && typeof selfPresence.likes === 'object') ? { ...selfPresence.likes } : {};
+
     const targetPlayer = room.presence[targetClientId];
     if (!targetPlayer) return;
 
     const currentStrength = currentLikes[targetClientId]?.strength || 0;
     const newStrength = Math.min(MAX_CONNECTION_STRENGTH, currentStrength + CLICK_STRENGTH_BOOST);
 
-    const newLikes = {
-        ...currentLikes,
-        [targetClientId]: { strength: newStrength }
-    };
+    currentLikes[targetClientId] = { strength: newStrength };
 
     console.log(`Increased connection strength with ${targetClientId} to ${newStrength}`);
-    room.updatePresence({ likes: newLikes });
+    room.updatePresence({ likes: currentLikes });
 
     room.send({
         type: 'like_effect',
@@ -240,18 +245,22 @@ function updateConnectionStrengths() {
     const selfPresence = room.presence[selfId];
     if (!selfPresence || !selfPresence.x || !selfPresence.y) return;
 
-    const currentLikes = selfPresence.likes || {};
-    const updatedLikes = { ...currentLikes };
+    const currentLikes = (selfPresence.likes && typeof selfPresence.likes === 'object') ? { ...selfPresence.likes } : {};
+    const updatedLikes = {};
     let needsUpdate = false;
 
     const selfX = parseFloat(selfPresence.x);
     const selfY = parseFloat(selfPresence.y);
+
+    const originalLikeKeys = new Set(Object.keys(currentLikes));
 
     for (const otherId in room.presence) {
         if (otherId === selfId || room.presence[otherId].isNpc) continue;
 
         const otherPresence = room.presence[otherId];
         if (!otherPresence || !otherPresence.x || !otherPresence.y) continue;
+
+        originalLikeKeys.delete(otherId);
 
         const otherX = parseFloat(otherPresence.x);
         const otherY = parseFloat(otherPresence.y);
@@ -260,25 +269,48 @@ function updateConnectionStrengths() {
         const dy = selfY - otherY;
         const distance = Math.sqrt(dx * dx + dy * dy);
 
-        let currentStrength = updatedLikes[otherId]?.strength || 0;
+        let currentStrength = currentLikes[otherId]?.strength || 0;
+        let changed = false;
 
         if (distance < PROXIMITY_RADIUS_PERCENT) {
-            currentStrength = Math.min(MAX_CONNECTION_STRENGTH, currentStrength + PROXIMITY_STRENGTH_INCREASE);
-        } else {
-            if (currentStrength > 0) {
-                currentStrength = Math.max(0, currentStrength - CONNECTION_DECAY_RATE);
+            const potentialStrength = Math.min(MAX_CONNECTION_STRENGTH, currentStrength + PROXIMITY_STRENGTH_INCREASE);
+            if (potentialStrength > currentStrength) {
+                currentStrength = potentialStrength;
+                changed = true;
             }
         }
 
-        if (currentStrength !== (updatedLikes[otherId]?.strength || 0)) {
-            if (currentStrength <= 0) {
-                 updatedLikes[otherId] = null;
-            } else {
-                updatedLikes[otherId] = { strength: Math.round(currentStrength * 10) / 10 };
+        if (distance >= PROXIMITY_RADIUS_PERCENT && currentStrength > 0) {
+            const potentialStrength = Math.max(0, currentStrength - CONNECTION_DECAY_RATE);
+            if (potentialStrength < currentStrength) {
+                currentStrength = potentialStrength;
+                changed = true;
             }
+        }
+
+        if (changed || currentStrength > 0) {
+            updatedLikes[otherId] = { strength: Math.round(currentStrength * 10) / 10 };
+            if (!needsUpdate && JSON.stringify(updatedLikes[otherId]) !== JSON.stringify(currentLikes[otherId])) {
+                 needsUpdate = true;
+            }
+        } else if (currentLikes[otherId]) {
+            updatedLikes[otherId] = null;
             needsUpdate = true;
         }
     }
+
+    originalLikeKeys.forEach(otherId => {
+        let currentStrength = currentLikes[otherId]?.strength || 0;
+        if (currentStrength > 0) {
+             currentStrength = Math.max(0, currentStrength - CONNECTION_DECAY_RATE);
+             if (currentStrength > 0) {
+                updatedLikes[otherId] = { strength: Math.round(currentStrength * 10) / 10 };
+             } else {
+                updatedLikes[otherId] = null; 
+             }
+             needsUpdate = true;
+        }
+    });
 
     if (needsUpdate) {
         room.updatePresence({ likes: updatedLikes });
