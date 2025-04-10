@@ -78,8 +78,8 @@ body {
 }
 
 #connections-svg line {
-  stroke: rgba(255, 0, 0, 0.5); /* Red lines for likes */
-  stroke-width: 2;
+  stroke: rgba(255, 0, 0, 0.7); /* Slightly more opaque red for mutual likes */
+  stroke-width: 3; /* Slightly thicker */
   /* Removed transition for lines as it caused visual glitches with frequent updates */
 }
 
@@ -152,4 +152,27 @@ body {
 }
 #close-instructions:hover {
     color: #333;
+}
+
+/* Style for the like effect */
+.like-effect {
+    position: absolute;
+    font-size: 24px; /* Adjust size as needed */
+    color: red;
+    pointer-events: none;
+    user-select: none;
+    animation: fadeOutZoom 0.6s ease-out forwards;
+    z-index: 10; /* Above connections, potentially below players depending on desired effect */
+    transform: translate(-50%, -50%); /* Center the emoji */
+}
+
+@keyframes fadeOutZoom {
+    from {
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(1);
+    }
+    to {
+        opacity: 0;
+        transform: translate(-50%, -50%) scale(1.5);
+    }
 }

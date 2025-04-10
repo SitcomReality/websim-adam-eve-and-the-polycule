@@ -90,6 +90,12 @@ A vibrant, dreamlike fusion of natural beauty and digital abstraction:
 - **History Tapestry:** A viewable record of how the garden and its connections have evolved
 - **Wisdom Sharing:** Players can leave messages and advice that appear as glowing fireflies
 
+## Changelog
+- **v0.2 (Mutual Connections & Effects):**
+    - Connections between players now require mutual liking (both players must like each other for a line to appear).
+    - Added a visual heart effect that appears briefly over a player when they are liked.
+    - Refined connection drawing logic.
+
 ## Future Expansion Possibilities
 
 - **Diverse Realms:** Multiple interconnected gardens with different themes and rules
@@ -107,4 +113,3 @@ A vibrant, dreamlike fusion of natural beauty and digital abstraction:
 ---
 
 This design aims to create a meditative yet socially engaging experience that metaphorically explores how human connections form, evolve, and intertwine to create communities. The garden serves as both canvas and mirror, reflecting the beauty of diverse relationship networks while encouraging players to experiment with different forms of connection.
-

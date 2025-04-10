@@ -9,6 +9,7 @@ const room = new WebsimSocket(); // Assume WebsimSocket is globally available
 
 const PLAYER_SPEED = 3; // Pixels per frame (approx)
 const UPDATE_INTERVAL = 50; // ms between presence updates
+const LIKE_EFFECT_DURATION = 600; // ms, should match CSS animation
 
 let targetX = null;
 let targetY = null;
@@ -96,48 +97,94 @@ function drawConnections() {
 
     const players = room.presence;
     const clientIds = Object.keys(players);
+    const drawnConnections = new Set(); // Keep track of drawn pairs to avoid duplicates
 
-    clientIds.forEach(clientId => {
-        const player = players[clientId];
-        if (!player || !player.likes) return;
+    clientIds.forEach(clientIdA => {
+        const playerA = players[clientIdA];
+        if (!playerA || !playerA.likes) return;
 
-        const startX = parseFloat(player.x || 50);
-        const startY = parseFloat(player.y || 50);
+        const startX = parseFloat(playerA.x || 50);
+        const startY = parseFloat(playerA.y || 50);
 
-        Object.keys(player.likes).forEach(likedClientId => {
-            if (player.likes[likedClientId] && players[likedClientId]) {
-                const likedPlayer = players[likedClientId];
-                const endX = parseFloat(likedPlayer.x || 50);
-                const endY = parseFloat(likedPlayer.y || 50);
+        Object.keys(playerA.likes).forEach(clientIdB => {
+            // Check if A likes B
+            if (!playerA.likes[clientIdB]) return;
 
-                const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-                line.setAttribute('x1', `${startX}%`);
-                line.setAttribute('y1', `${startY}%`);
-                line.setAttribute('x2', `${endX}%`);
-                line.setAttribute('y2', `${endY}%`);
-                connectionsSvg.appendChild(line);
-            }
+            const playerB = players[clientIdB];
+            // Check if B exists and B likes A (mutual like)
+            if (!playerB || !playerB.likes || !playerB.likes[clientIdA]) return;
+
+            // Ensure we haven't drawn this connection already (A->B is same as B->A)
+            const connectionId = [clientIdA, clientIdB].sort().join('-');
+            if (drawnConnections.has(connectionId)) return;
+
+            const endX = parseFloat(playerB.x || 50);
+            const endY = parseFloat(playerB.y || 50);
+
+            const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+            line.setAttribute('x1', `${startX}%`);
+            line.setAttribute('y1', `${startY}%`);
+            line.setAttribute('x2', `${endX}%`);
+            line.setAttribute('y2', `${endY}%`);
+            connectionsSvg.appendChild(line);
+            drawnConnections.add(connectionId); // Mark as drawn
         });
     });
 }
 
-
 function handlePlayerClick(targetClientId) {
-  console.log(`Clicked on player: ${targetClientId}`);
-  const selfPresence = room.presence[room.clientId] || {};
-  const currentLikes = selfPresence.likes || {};
+    if (targetClientId === room.clientId) return; // Cannot like self
 
-  // Toggle like status
-  const newLikes = { ...currentLikes };
-  if (newLikes[targetClientId]) {
-    // Unlike: set to null or delete key. Websim handles null for deletion.
-     newLikes[targetClientId] = null;
-  } else {
-    // Like
-    newLikes[targetClientId] = true;
-  }
+    console.log(`Clicked on player: ${targetClientId}`);
+    const selfPresence = room.presence[room.clientId] || { likes: {} }; // Ensure likes exists
+    const currentLikes = selfPresence.likes || {};
+    const targetPlayer = room.presence[targetClientId];
 
-  room.updatePresence({ likes: newLikes });
+    if (!targetPlayer) {
+        console.warn(`Target player ${targetClientId} not found in presence.`);
+        return;
+    }
+
+    // Toggle like status
+    const newLikes = { ...currentLikes };
+    const isCurrentlyLiked = !!newLikes[targetClientId]; // Check if currently liked
+
+    if (isCurrentlyLiked) {
+        // Unlike: set to null or delete key. Websim handles null for deletion.
+        newLikes[targetClientId] = null;
+        console.log(`Unliking ${targetClientId}`);
+    } else {
+        // Like
+        newLikes[targetClientId] = true;
+        console.log(`Liking ${targetClientId}`);
+
+        // Send like effect event only when liking
+        room.send({
+            type: 'like_effect',
+            targetId: targetClientId,
+            // Send target player's current position for the effect
+            x: targetPlayer.x || '50%',
+            y: targetPlayer.y || '50%',
+            echo: true // Show effect for sender too
+        });
+    }
+
+    room.updatePresence({ likes: newLikes });
+}
+
+function createLikeEffect(x, y) {
+    const effect = document.createElement('div');
+    effect.classList.add('like-effect');
+    effect.textContent = '❤️'; // Heart emoji
+    effect.style.left = x;
+    effect.style.top = y;
+
+    gameContainer.appendChild(effect);
+
+    // Remove the effect after the animation completes
+    setTimeout(() => {
+        effect.remove();
+    }, LIKE_EFFECT_DURATION);
 }
 
 function gameLoop(timestamp) {
@@ -174,7 +221,6 @@ function gameLoop(timestamp) {
        selfElement.style.top = `${newY}%`;
    }
 
-
   // Throttle presence updates
   if (timestamp - lastUpdateTime > UPDATE_INTERVAL) {
     room.updatePresence({ x: `${newX.toFixed(2)}%`, y: `${newY.toFixed(2)}%` });
@@ -206,7 +252,6 @@ function handleContainerClick(event) {
   targetX = Math.max(margin, Math.min(100 - margin, targetX));
   targetY = Math.max(margin, Math.min(100 - margin, targetY));
 
-
   // Start game loop if not already running
   if (animationFrameId === null) {
     lastUpdateTime = 0; // Reset update timer
@@ -214,23 +259,14 @@ function handleContainerClick(event) {
   }
 }
 
-// --- Event Listeners ---
-
 function toggleInstructions() {
     instructionsPanel.classList.toggle('hidden');
 }
 
+// --- Event Listeners ---
+
 instructionsToggle.addEventListener('click', toggleInstructions);
 closeInstructionsButton.addEventListener('click', toggleInstructions);
-
-// Optional: Close instructions if clicking outside the panel
-// window.addEventListener('click', (event) => {
-//   if (!instructionsPanel.classList.contains('hidden') &&
-//       !instructionsPanel.contains(event.target) &&
-//       event.target !== instructionsToggle) {
-//     toggleInstructions();
-//   }
-// });
 
 // --- Initialization ---
 
@@ -245,18 +281,19 @@ async function initializeGame() {
     // Initial render
     updateAllPlayers();
 
-    // Set initial position if not set
-    if (!room.presence[room.clientId]?.x) {
-        const initialX = `${50 + (Math.random() - 0.5) * 40}%`;
-        const initialY = `${50 + (Math.random() - 0.5) * 40}%`;
-        room.updatePresence({ x: initialX, y: initialY, likes: {} });
+    // Set initial state if not set (position and empty likes object)
+    const selfPresence = room.presence[room.clientId];
+    if (!selfPresence || !selfPresence.x || typeof selfPresence.likes === 'undefined') {
+        const initialX = selfPresence?.x || `${50 + (Math.random() - 0.5) * 40}%`;
+        const initialY = selfPresence?.y || `${50 + (Math.random() - 0.5) * 40}%`;
+        const initialLikes = selfPresence?.likes || {}; // Preserve existing likes if only position was missing
+        room.updatePresence({ x: initialX, y: initialY, likes: initialLikes });
     }
-
 
     // Subscribe to presence updates
     room.subscribePresence((presence) => {
       // console.log('Presence updated:', presence);
-      updateAllPlayers();
+      updateAllPlayers(); // This now implicitly calls drawConnections
     });
 
     // Subscribe to room state updates (if needed later)
@@ -265,20 +302,20 @@ async function initializeGame() {
       // Handle room state changes if any
     });
 
-    // Handle incoming presence update requests (e.g., interactions)
+    // Handle incoming presence update requests (if needed later)
     room.subscribePresenceUpdateRequests((updateRequest, fromClientId) => {
       console.log('Received presence update request:', updateRequest, 'from:', fromClientId);
-      // Handle requests if any (e.g., poke, gift)
+      // Handle requests if any (e.g., poke, gift, mutual like request?)
     });
 
     // Handle broadcast messages
     room.onmessage = (event) => {
         const data = event.data;
-        console.log("Received event:", data);
+        // console.log("Received event:", data); // Keep console clean unless debugging
         switch (data.type) {
             case "connected":
                 console.log(`Client ${data.clientId}, ${data.username} connected`);
-                // No immediate action needed, presence subscription handles updates
+                // Presence subscription handles adding the player visually
                 break;
             case "disconnected":
                 console.log(`Client ${data.clientId}, ${data.username} disconnected`);
@@ -287,20 +324,24 @@ async function initializeGame() {
                  if (playerElement) {
                      playerElement.remove();
                  }
-                 drawConnections(); // Redraw connections as a liked player might have left
+                 // Redraw connections as a liked player might have left or a mutual like is broken
+                 updateAllPlayers();
                 break;
-            // Handle custom events here
+            case "like_effect":
+                // console.log(`Like effect for ${data.targetId} at ${data.x}, ${data.y}`);
+                createLikeEffect(data.x, data.y);
+                break;
+            // Handle other custom events here
             default:
+                // console.log("Unhandled event:", data);
                 break;
         }
     };
 
-    // Add click listener for movement
+    // Add click/touch listeners for movement
     gameContainer.addEventListener('click', handleContainerClick);
-     // Add touch listener for movement on mobile
     gameContainer.addEventListener('touchstart', (event) => {
         if (event.touches.length === 1) {
-            // event.preventDefault(); // May prevent scrolling on the page if needed elsewhere
             handleContainerClick(event.touches[0]);
         }
     });
@@ -310,8 +351,6 @@ async function initializeGame() {
             handleContainerClick(event.touches[0]);
         }
     });
-
-
   } catch (error) {
     console.error("Failed to initialize room:", error);
     // Display error to the user
