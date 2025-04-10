@@ -1,13 +1,14 @@
 import { NpcManager } from './npc-manager.js';
+import { updateNpcs } from './npc-renderer.js'; // Import NPC rendering function
 
 const gameContainer = document.getElementById('game-container');
 const playersContainer = document.getElementById('players-container');
-const npcsContainer = document.createElement('div'); // Create a dedicated container for NPCs
+const npcsContainer = document.getElementById('npcs-container'); // Get the NPC container
 const connectionsSvg = document.getElementById('connections-svg');
 const instructionsToggle = document.getElementById('instructions-toggle');
 const instructionsPanel = document.getElementById('instructions-panel');
 const closeInstructionsButton = document.getElementById('close-instructions');
-const backgroundEffectsContainer = document.getElementById('background-effects');
+// const backgroundEffectsContainer = document.getElementById('background-effects'); // Not directly used here
 
 const room = new WebsimSocket();
 let npcManager = null;
@@ -40,13 +41,17 @@ function updatePlayerElement(playerData, clientId) {
   let playerDiv = document.getElementById(clientId);
   const peerInfo = room.peers[clientId] || {}; // Get peer info for name/avatar
   const isSelf = clientId === room.clientId;
+  // Ensure player is not an NPC before creating/updating in playersContainer
+  const isNpc = clientId.startsWith('npc-'); // Basic check, refine if needed
 
   if (!playerData) { // Player disconnected or presence removed
-    if (playerDiv) {
-      playerDiv.remove();
+    if (playerDiv && !isNpc) { // Only remove non-NPCs from playersContainer
+        playerDiv.remove();
     }
     return;
   }
+
+  if (isNpc) return; // NPCs are handled by updateNpcs via roomState
 
   // Create player element if it doesn't exist
   if (!playerDiv) {
@@ -63,7 +68,7 @@ function updatePlayerElement(playerData, clientId) {
     nameDiv.classList.add('player-name');
     playerDiv.appendChild(nameDiv);
 
-    playersContainer.appendChild(playerDiv);
+    playersContainer.appendChild(playerDiv); // Add to the players container
 
     // Add click listener for liking other players
     if (!isSelf) {
@@ -97,97 +102,35 @@ function updatePlayerElement(playerData, clientId) {
    playerDiv.style.cursor = isSelf ? 'default' : 'pointer';
 }
 
-// --- NPC Element Handling (from RoomState) ---
-function updateNpcElement(npcData, npcId) {
-    let npcDiv = document.getElementById(npcId);
-
-    if (!npcData) { // NPC removed from roomState (set to null)
-        if (npcDiv) {
-            npcDiv.remove();
-        }
-        return;
-    }
-
-    // Create NPC element if it doesn't exist
-    if (!npcDiv) {
-        npcDiv = document.createElement('div');
-        npcDiv.id = npcId;
-        // Apply both 'player' for base layout and 'npc' for specific styling
-        npcDiv.classList.add('player', 'npc');
-        npcDiv.dataset.npcId = npcId; // Keep for potential debugging
-
-        const avatarDiv = document.createElement('div');
-        avatarDiv.classList.add('player-avatar'); // Use same class structure
-        npcDiv.appendChild(avatarDiv);
-
-        const nameDiv = document.createElement('div');
-        nameDiv.classList.add('player-name');
-        npcDiv.appendChild(nameDiv);
-
-        npcsContainer.appendChild(npcDiv); // Add to the dedicated NPC container
-
-        // NPCs are not interactive
-        npcDiv.style.pointerEvents = 'none';
-        npcDiv.style.cursor = 'default';
-    }
-
-    // Update position
-    npcDiv.style.left = `${npcData.x || 50}%`;
-    npcDiv.style.top = `${npcData.y || 50}%`;
-
-    // Update appearance (NPC specific)
-    const avatarDiv = npcDiv.querySelector('.player-avatar');
-    const nameDiv = npcDiv.querySelector('.player-name');
-
-    // NPCs typically won't have avatars from peerInfo, use styles
-    avatarDiv.style.backgroundImage = ''; // Clear any potential inherited background
-    nameDiv.textContent = npcData.name || 'Wisp';
-
-    // Ensure NPC specific classes are present (might be redundant but safe)
-    npcDiv.classList.add('npc');
-    avatarDiv.classList.add('npc-avatar'); // Add specific class if needed by theme.css
-}
+// --- NPC Element Handling (moved to npc-renderer.js) ---
+// function updateNpcElement(npcData, npcId) { ... } // Removed from here
 
 // Update all player elements based on current presence
 function updatePlayers() {
   const currentPresence = room.presence;
-  const playerElements = playersContainer.querySelectorAll('.player'); // Only select direct children
+  const playerElements = playersContainer.querySelectorAll('.player'); // Only select direct children of playersContainer
 
   // Update existing players and add new ones
   for (const clientId in currentPresence) {
     const playerData = currentPresence[clientId];
     // Ensure we only process actual player presence, not accidental NPC data if any sneaks in
-    if (playerData && !clientId.startsWith('npc-')) { // Check prefix just in case
+    if (playerData && !clientId.startsWith('npc-')) { // Double check it's not an NPC ID
          updatePlayerElement(playerData, clientId);
     }
   }
 
   // Remove players that are no longer in presence
   playerElements.forEach(el => {
-    if (!currentPresence[el.id]) {
+    // Check if the element ID corresponds to a key in presence
+    // AND ensure it's not an NPC element that somehow got into playersContainer
+    if (!currentPresence[el.id] && !el.classList.contains('npc')) {
       el.remove();
     }
   });
 }
 
-// Update all NPC elements based on roomState
-function updateNpcs(npcsData = {}) {
-    const currentNpcIds = new Set(Object.keys(npcsData).filter(id => npcsData[id] !== null));
-    const npcElements = npcsContainer.querySelectorAll('.player.npc');
-
-    // Update existing NPCs and add new ones
-    for (const npcId in npcsData) {
-        const npcData = npcsData[npcId];
-        updateNpcElement(npcData, npcId); // This function handles creation or update
-    }
-
-    // Remove NPC elements that are no longer in the state (or are null)
-    npcElements.forEach(el => {
-        if (!currentNpcIds.has(el.id)) {
-            el.remove();
-        }
-    });
-}
+// Update all NPC elements based on roomState (moved to npc-renderer.js)
+// function updateNpcs(npcsData = {}) { ... } // Removed from here
 
 function getStrengthClass(strength) {
     if (strength < MIN_CONNECTION_STRENGTH_FOR_LINE) return null;
@@ -198,7 +141,7 @@ function getStrengthClass(strength) {
 function drawConnections() {
     connectionsSvg.innerHTML = '';
     const players = room.presence; // Connections only between players (from presence)
-    const clientIds = Object.keys(players);
+    const clientIds = Object.keys(players).filter(id => !id.startsWith('npc-')); // Exclude NPCs
     const drawnConnections = new Set();
 
     clientIds.forEach(clientIdA => {
@@ -206,16 +149,26 @@ function drawConnections() {
         // Ensure player A is valid and has 'likes' data
         if (!playerA || typeof playerA.likes !== 'object' || playerA.x === undefined || playerA.y === undefined) return;
 
-        // NPCs (from roomState) don't form connections this way
-        // No need for isNpc check here as we iterate over presence
-
         const playerAElement = document.getElementById(clientIdA);
         if (!playerAElement) return; // Make sure element exists
 
-        const startX = playerA.x;
-        const startY = playerA.y;
+        // Adjust coordinates to be relative to the SVG container if needed, assuming they are already %
+        const startX = parseFloat(playerA.x);
+        const startY = parseFloat(playerA.y);
+        // Get player element dimensions for center calculation
+        const playerAWidth = playerAElement.offsetWidth;
+        const playerAHeight = playerAElement.offsetHeight;
+        const containerWidth = connectionsSvg.clientWidth;
+        const containerHeight = connectionsSvg.clientHeight;
+
+        // Convert percentage position to pixel coords for SVG
+        const startPixelX = (startX / 100) * containerWidth;
+        const startPixelY = (startY / 100) * containerHeight;
+
 
         Object.keys(playerA.likes).forEach(clientIdB => {
+            if (clientIdB.startsWith('npc-')) return; // No connections with NPCs
+
             const connectionDataA = playerA.likes[clientIdB];
             if (!connectionDataA || typeof connectionDataA.strength !== 'number') return;
 
@@ -240,14 +193,21 @@ function drawConnections() {
             const connectionId = [clientIdA, clientIdB].sort().join('-');
             if (drawnConnections.has(connectionId)) return;
 
-            const endX = playerB.x;
-            const endY = playerB.y;
+            const endX = parseFloat(playerB.x);
+            const endY = parseFloat(playerB.y);
+            const playerBWidth = playerBElement.offsetWidth;
+            const playerBHeight = playerBElement.offsetHeight;
+
+            // Convert percentage position to pixel coords for SVG
+            const endPixelX = (endX / 100) * containerWidth;
+            const endPixelY = (endY / 100) * containerHeight;
 
             const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-            line.setAttribute('x1', startX);
-            line.setAttribute('y1', startY);
-            line.setAttribute('x2', endX);
-            line.setAttribute('y2', endY);
+            // Use pixel coordinates for SVG lines
+            line.setAttribute('x1', startPixelX);
+            line.setAttribute('y1', startPixelY);
+            line.setAttribute('x2', endPixelX);
+            line.setAttribute('y2', endPixelY);
             line.classList.add('connection-line', strengthClass);
 
             // Dynamic glow based on strength
@@ -262,13 +222,14 @@ function drawConnections() {
 
 
 function handlePlayerClick(targetClientId) {
-    // No need to check for NPCs here, click handlers are only added to player elements
+    // Ensure target is not an NPC and not self
+    if (targetClientId.startsWith('npc-') || targetClientId === room.clientId) return;
+
     const targetPresence = room.presence[targetClientId];
     if (!targetPresence) {
         console.log("Target player not found.");
         return;
     }
-    if (targetClientId === room.clientId) return; // Cannot like self
 
     const selfPresence = room.presence[room.clientId] || {};
     // Ensure 'likes' exists and is an object, create if not
@@ -284,23 +245,24 @@ function handlePlayerClick(targetClientId) {
     // Send the whole 'likes' object back
     room.updatePresence({ likes: currentLikes });
 
-    // Send like effect event
+    // Send like effect event - Ensure coordinates are percentages
     room.send({
         type: 'like_effect',
         targetId: targetClientId,
-        x: targetPresence.x || '50%', // Use target's position for effect location
+        x: targetPresence.x || '50%', // Use target's percentage position
         y: targetPresence.y || '50%',
         echo: true // Show effect to sender as well
     });
 }
 
-function createLikeEffect(x, y) {
+function createLikeEffect(xPercent, yPercent) {
     const effect = document.createElement('div');
     effect.classList.add('like-effect');
     effect.textContent = '💖';
-    effect.style.left = x;
-    effect.style.top = y;
-    // Add effect to the main players container, it's temporary
+    // Position using percentages relative to the game container
+    effect.style.left = xPercent;
+    effect.style.top = yPercent;
+    // Add effect to the main players container (it's temporary and appears over players)
     playersContainer.appendChild(effect);
     setTimeout(() => {
         if (effect.parentNode) {
@@ -324,9 +286,9 @@ function updateConnectionStrengths() {
     // Keep track of players we interacted with or had existing likes for
     const processedPlayerIds = new Set(Object.keys(currentLikes));
 
-    // Iterate through all other players in presence
+    // Iterate through all other *players* (non-NPCs) in presence
     for (const otherId in room.presence) {
-        if (otherId === selfId) continue; // Skip self
+        if (otherId === selfId || otherId.startsWith('npc-')) continue; // Skip self and NPCs
 
         const otherPresence = room.presence[otherId];
         if (!otherPresence || !otherPresence.x || !otherPresence.y) continue; // Skip players without position
@@ -381,6 +343,8 @@ function updateConnectionStrengths() {
 
     // Apply decay to players who are no longer present but still have likes
     Object.keys(currentLikes).forEach(likedId => {
+         if (likedId.startsWith('npc-')) return; // Skip potential old NPC likes
+
         if (!room.presence[likedId]) { // If the liked player is gone
              processedPlayerIds.add(likedId); // Ensure it's processed for decay
              let currentStrength = currentLikes[likedId]?.strength || 0;
@@ -395,7 +359,7 @@ function updateConnectionStrengths() {
              }
         } else if (!updatedLikes.hasOwnProperty(likedId) && currentLikes[likedId] !== null) {
             // If player exists but wasn't explicitly updated (e.g. far away, no change), keep existing value
-            updatedLikes[likedId] = currentLikes[likedId];
+             updatedLikes[likedId] = currentLikes[likedId];
         }
     });
 
@@ -409,6 +373,8 @@ function updateConnectionStrengths() {
 function gameLoop(timestamp) {
   const selfPresence = room.presence[room.clientId];
   if (!selfPresence || targetX === null || targetY === null) {
+    // Continue drawing connections even if player isn't moving
+    drawConnections();
     animationFrameId = requestAnimationFrame(gameLoop);
     return;
   }
@@ -453,13 +419,17 @@ function gameLoop(timestamp) {
     lastUpdateTime = timestamp;
   }
 
+   drawConnections(); // Update connections every frame
+
   if (targetX !== null || targetY !== null) {
     animationFrameId = requestAnimationFrame(gameLoop);
   } else {
       if (selfPresence.x !== newXStr || selfPresence.y !== newYStr) {
            room.updatePresence({ x: newXStr, y: newYStr });
       }
-      animationFrameId = null;
+      // Keep game loop running for connection drawing even when stopped
+      animationFrameId = requestAnimationFrame(gameLoop);
+      // animationFrameId = null; // Stop requesting frames if not moving
   }
 }
 
@@ -468,13 +438,19 @@ function handleContainerClick(event) {
   targetX = ((event.clientX - rect.left) / rect.width) * 100;
   targetY = ((event.clientY - rect.top) / rect.height) * 100;
 
-  const playerWidthPercent = (60 / rect.width) * 100;
-  const playerHeightPercent = (60 / rect.height) * 100;
-  const marginX = playerWidthPercent / 2 + 1;
-  const marginY = playerHeightPercent / 2 + 1;
+  // Calculate margins based on a typical player size (e.g., 60x60 pixels)
+  // Note: Using fixed pixels might be less reliable than pure percentages if player size varies significantly
+  const approxPlayerWidthPx = 60;
+  const approxPlayerHeightPx = 60;
+  const marginXPx = approxPlayerWidthPx / 2 + 5; // 5px buffer
+  const marginYPx = approxPlayerHeightPx / 2 + 5;
 
-  targetX = Math.max(marginX, Math.min(100 - marginX, targetX));
-  targetY = Math.max(marginY, Math.min(100 - marginY, targetY));
+  const marginXPercent = (marginXPx / rect.width) * 100;
+  const marginYPercent = (marginYPx / rect.height) * 100;
+
+
+  targetX = Math.max(marginXPercent, Math.min(100 - marginXPercent, targetX));
+  targetY = Math.max(marginYPercent, Math.min(100 - marginYPercent, targetY));
 
   if (animationFrameId === null) {
     lastUpdateTime = performance.now();
@@ -494,23 +470,45 @@ async function initializeGame() {
     await room.initialize();
     console.log('Connected to Digital Eden:', room.clientId);
 
+    // Initialize NPC Manager
     npcManager = new NpcManager(room);
 
+    // Subscribe to Room State AFTER NpcManager is created
+    room.subscribeRoomState((currentRoomState) => {
+        // Check if NPC data exists and update NPC elements
+        if (currentRoomState && currentRoomState[NPC_ROOM_STATE_KEY]) {
+             // console.log("Received room state update for NPCs:", currentRoomState[NPC_ROOM_STATE_KEY]);
+            updateNpcs(currentRoomState[NPC_ROOM_STATE_KEY], npcsContainer); // Pass container
+        } else {
+            // If NPC state is null/undefined, clear existing NPCs
+            updateNpcs({}, npcsContainer);
+        }
+        // Could update other room-state-dependent elements here
+        drawConnections(); // Redraw connections if room state affects them (though it currently doesn't)
+    });
+
+    // Initial check for master client role
     npcManager.checkMasterClient();
 
+    // Initial draw of players and NPCs based on current state
     updatePlayers();
+    updateNpcs(room.roomState[NPC_ROOM_STATE_KEY] || {}, npcsContainer);
+
 
     const selfPresence = room.presence[room.clientId];
     const initialX = selfPresence?.x || `${50 + (Math.random() - 0.5) * 40}%`;
     const initialY = selfPresence?.y || `${50 + (Math.random() - 0.5) * 40}%`;
     const initialLikes = (selfPresence && typeof selfPresence.likes === 'object' && selfPresence.likes !== null) ? selfPresence.likes : {};
 
+    // Initialize presence if missing core properties
     if (!selfPresence || !selfPresence.x || !selfPresence.y || typeof selfPresence.likes === 'undefined' || selfPresence.likes === null) {
+         console.log("Initializing self presence...");
          room.updatePresence({ x: initialX, y: initialY, likes: initialLikes });
     }
 
     room.subscribePresence((presence) => {
       updatePlayers();
+      drawConnections(); // Redraw connections when player positions change
     });
 
     room.onmessage = (event) => {
@@ -518,24 +516,29 @@ async function initializeGame() {
         switch (data.type) {
             case "connected":
                 console.log(`Client ${data.clientId}, ${data.username} connected`);
-                npcManager.checkMasterClient();
+                npcManager.checkMasterClient(); // Re-check master on connect
+                // Request initial player/NPC state update? Already handled by subscriptions.
                 break;
             case "disconnected":
                 console.log(`Client ${data.clientId}, ${data.username} disconnected`);
                  const playerElement = document.getElementById(data.clientId);
-                 if (playerElement) playerElement.remove();
+                 if (playerElement && !playerElement.classList.contains('npc')) playerElement.remove(); // Only remove player elements
+                 // Update connections and master client status after a short delay
                  setTimeout(() => {
-                     npcManager.checkMasterClient();
-                     updatePlayers();
+                     npcManager.checkMasterClient(); // Re-check master on disconnect
+                     updatePlayers(); // Ensure player list is accurate
+                     drawConnections(); // Redraw connections
                  }, 50);
                 break;
             case "like_effect":
                  const targetPlayer = room.presence[data.targetId];
-                 if (targetPlayer && !targetPlayer.isNpc) {
-                    createLikeEffect(data.x, data.y);
+                 // Ensure target is a player (not NPC) and exists
+                 if (targetPlayer && !data.targetId.startsWith('npc-')) {
+                    createLikeEffect(data.x, data.y); // Pass percentage coords
                  }
                 break;
             default:
+                // console.log("Received message:", data); // Optional: Log unhandled messages
                 break;
         }
     };
@@ -552,6 +555,10 @@ async function initializeGame() {
     }, { passive: false });
 
     connectionStrengthIntervalId = setInterval(updateConnectionStrengths, CONNECTION_STRENGTH_UPDATE_INTERVAL);
+
+    // Start the main game loop only after initialization
+    animationFrameId = requestAnimationFrame(gameLoop);
+
   } catch (error) {
     console.error("Failed to initialize room:", error);
     gameContainer.innerHTML = `<p style="color: red; padding: 20px;">Error connecting to the game. Please try refreshing.</p>`;
@@ -569,9 +576,17 @@ document.addEventListener('visibilitychange', () => {
             clearInterval(connectionStrengthIntervalId);
             connectionStrengthIntervalId = null;
         }
+         if (animationFrameId) { // Stop game loop when tab is hidden
+            cancelAnimationFrame(animationFrameId);
+            animationFrameId = null;
+         }
     } else if (document.visibilityState === 'visible') {
          if (!connectionStrengthIntervalId) {
              connectionStrengthIntervalId = setInterval(updateConnectionStrengths, CONNECTION_STRENGTH_UPDATE_INTERVAL);
+         }
+          if (!animationFrameId) { // Restart game loop when tab becomes visible
+            lastUpdateTime = performance.now(); // Reset update timer
+            animationFrameId = requestAnimationFrame(gameLoop);
          }
     }
 });
