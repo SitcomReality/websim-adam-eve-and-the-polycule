@@ -117,7 +117,9 @@ function handleInteractionClick(targetId) {
     if (targetId === room.clientId) return;
 
     const isTargetNpc = targetId.startsWith('npc-');
-    const targetData = isTargetNpc ? (room.roomState[NPC_ROOM_STATE_KEY] || {})[targetId] : room.presence[targetId];
+    // Get target data source based on type
+    const targetDataSource = isTargetNpc ? (room.roomState[NPC_ROOM_STATE_KEY] || {}) : room.presence;
+    const targetData = targetDataSource[targetId];
 
     if (!targetData) {
         console.log("Target not found:", targetId);
@@ -136,14 +138,20 @@ function handleInteractionClick(targetId) {
     console.log(`Increased connection strength with ${targetId} to ${newStrength}`);
     room.updatePresence({ likes: currentLikes });
 
+    // Send different events for NPC vs Player interactions
     if (isTargetNpc) {
-        room.send({
-            type: 'npc_interaction',
-            npcId: targetId,
-            interactionType: 'click',
-        });
-         createLikeEffect(targetData.x || '50%', targetData.y || '50%');
+        // Send request to NPC to potentially update its affinity back
+        // Note: This requires NPC logic to handle 'player_interaction' requests
+        // For now, just send an event for effects or logging
+         room.send({
+             type: 'npc_interaction_effect', // For visual effect only
+             npcId: targetId,
+             x: targetData.x || '50%',
+             y: targetData.y || '50%',
+             echo: true // Show effect for sender too
+         });
     } else {
+        // Send like effect for player clicks
         room.send({
             type: 'like_effect',
             targetId: targetId,
@@ -181,16 +189,21 @@ function updateConnectionStrengths() {
     const selfX = parseFloat(selfPresence.x);
     const selfY = parseFloat(selfPresence.y);
 
+    // Combine players and NPCs into one list of potential targets
     const allTargets = { ...room.presence, ...(room.roomState[NPC_ROOM_STATE_KEY] || {}) };
-    const processedTargetIds = new Set(Object.keys(currentLikes));
 
+    // Keep track of targets we've processed to handle decay for existing likes to gone targets
+    const processedTargetIds = new Set();
+
+    // Iterate through all potential targets (players and NPCs)
     for (const targetId in allTargets) {
-        if (targetId === selfId) continue;
+        if (targetId === selfId) continue; // Skip self
 
         const targetData = allTargets[targetId];
+        // Ensure target exists and has position data
         if (!targetData || targetData.x === undefined || targetData.y === undefined) continue;
 
-        processedTargetIds.add(targetId);
+        processedTargetIds.add(targetId); // Mark as processed
 
         const targetX = parseFloat(targetData.x);
         const targetY = parseFloat(targetData.y);
@@ -203,52 +216,64 @@ function updateConnectionStrengths() {
         let changed = false;
         const isTargetNpc = targetId.startsWith('npc-');
 
+        // Proximity increase only applies to Players
         if (!isTargetNpc && distance < PROXIMITY_RADIUS_PERCENT) {
             const potentialStrength = Math.min(MAX_CONNECTION_STRENGTH, currentStrength + PROXIMITY_STRENGTH_INCREASE);
             if (potentialStrength > currentStrength) {
                 currentStrength = potentialStrength;
                 changed = true;
             }
-        } else if (currentStrength > 0 && (isTargetNpc || distance >= PROXIMITY_RADIUS_PERCENT)) {
+        }
+        // Decay applies to everyone if not close (players) or just over time (NPCs)
+        // and if current strength > 0
+        else if (currentStrength > 0) {
             const potentialStrength = Math.max(0, currentStrength - CONNECTION_DECAY_RATE);
-             if (potentialStrength < currentStrength) {
+            if (potentialStrength < currentStrength) {
                 currentStrength = potentialStrength;
                 changed = true;
             }
         }
 
+        // Update the likes object if strength changed or is still positive
         if (changed || currentStrength > 0) {
             const newStrengthRounded = Math.round(currentStrength * 10) / 10;
-             if (!currentLikes[targetId] || newStrengthRounded !== (currentLikes[targetId]?.strength || 0)) {
-                 updatedLikes[targetId] = { strength: newStrengthRounded };
-                 needsUpdate = true;
-             } else {
-                 updatedLikes[targetId] = currentLikes[targetId];
-             }
+            // Only mark for update if the rounded value is different or wasn't present before
+            if (!currentLikes[targetId] || newStrengthRounded !== (currentLikes[targetId]?.strength || 0)) {
+                updatedLikes[targetId] = { strength: newStrengthRounded };
+                needsUpdate = true;
+            } else {
+                // If no change in rounded strength, keep the existing object reference
+                updatedLikes[targetId] = currentLikes[targetId];
+            }
+        // If strength dropped to 0 or below, mark for removal (null)
         } else if (currentLikes[targetId] && currentStrength <= 0) {
-            updatedLikes[targetId] = null;
-            needsUpdate = true;
+             updatedLikes[targetId] = null; // Mark for removal
+             needsUpdate = true;
         }
     }
 
+     // Handle decay for liked targets that no longer exist (disconnected players/removed NPCs)
      Object.keys(currentLikes).forEach(likedId => {
-        if (!allTargets[likedId]) {
+         // If a liked target wasn't processed (doesn't exist anymore) and we have a record of liking them...
+        if (!processedTargetIds.has(likedId) && currentLikes[likedId] !== null) {
              let currentStrength = currentLikes[likedId]?.strength || 0;
              if (currentStrength > 0) {
                  currentStrength = Math.max(0, currentStrength - CONNECTION_DECAY_RATE);
                  if (currentStrength > 0) {
                      updatedLikes[likedId] = { strength: Math.round(currentStrength * 10) / 10 };
                  } else {
-                     updatedLikes[likedId] = null;
+                     updatedLikes[likedId] = null; // Mark for removal
                  }
                  needsUpdate = true;
              }
         } else if (!updatedLikes.hasOwnProperty(likedId) && currentLikes[likedId] !== null) {
+            // Carry over existing likes that weren't modified if they still exist
              updatedLikes[likedId] = currentLikes[likedId];
         }
      });
 
     if (needsUpdate) {
+        // console.log("Updating likes:", updatedLikes);
         room.updatePresence({ likes: updatedLikes });
     }
 }
@@ -322,6 +347,39 @@ function handleContainerClick(event) {
   }
 }
 
+// --- DOM Event Listeners ---
+function setupEventListeners() {
+    gameContainer.addEventListener('click', handleContainerClick);
+    gameContainer.addEventListener('touchstart', (event) => {
+        if (event.touches.length === 1) handleContainerClick(event.touches[0]);
+    }, { passive: true });
+    gameContainer.addEventListener('touchmove', (event) => {
+        if (event.touches.length === 1) {
+            event.preventDefault();
+            handleContainerClick(event.touches[0]);
+        }
+    }, { passive: false });
+
+    // Ensure instructions panel toggles correctly
+    instructionsToggle.addEventListener('click', (e) => {
+        e.stopPropagation(); // Prevent game container click
+        instructionsPanel.classList.toggle('hidden');
+    });
+
+    closeInstructionsButton.addEventListener('click', () => {
+        instructionsPanel.classList.add('hidden');
+    });
+
+    // Clicking outside the panel while it's open should close it
+    document.addEventListener('click', (event) => {
+        if (!instructionsPanel.classList.contains('hidden') &&
+            !instructionsPanel.contains(event.target) &&
+            event.target !== instructionsToggle) {
+            instructionsPanel.classList.add('hidden');
+        }
+    });
+}
+
 async function initializeGame() {
   try {
     await room.initialize();
@@ -369,31 +427,33 @@ async function initializeGame() {
                  if (playerElement && !playerElement.classList.contains('npc')) playerElement.remove();
                  setTimeout(() => {
                      npcManager.checkMasterClient();
-                     updatePlayers();
-                     drawConnections(room, connectionsSvg, NPC_ROOM_STATE_KEY);
+                     updatePlayers(); // Ensure player list is accurate
+                     // updateConnectionStrengths(); // Optionally force an update check
+                     drawConnections(room, connectionsSvg, NPC_ROOM_STATE_KEY); // Redraw connections
                  }, 50);
                 break;
             case "like_effect":
-                 const targetPlayer = room.presence[data.targetId];
-                 if (targetPlayer && !data.targetId.startsWith('npc-')) {
+                 // Check if target is a player before creating effect
+                 const targetIsPlayer = room.presence[data.targetId];
+                 if (targetIsPlayer) {
                     createLikeEffect(data.x, data.y);
                  }
                 break;
+            case "npc_interaction_effect":
+                // Check if target is an NPC before creating effect
+                const targetIsNpc = room.roomState[NPC_ROOM_STATE_KEY]?.[data.npcId];
+                if (targetIsNpc) {
+                    createLikeEffect(data.x, data.y);
+                }
+                break;
             default:
+                // console.log("Received message:", data); // Optional: log unhandled messages
                 break;
         }
     };
 
-    gameContainer.addEventListener('click', handleContainerClick);
-    gameContainer.addEventListener('touchstart', (event) => {
-        if (event.touches.length === 1) handleContainerClick(event.touches[0]);
-    }, { passive: true });
-     gameContainer.addEventListener('touchmove', (event) => {
-        if (event.touches.length === 1) {
-             event.preventDefault();
-            handleContainerClick(event.touches[0]);
-        }
-    }, { passive: false });
+    // Call setupEventListeners after initializing game elements
+    setupEventListeners();
 
     connectionStrengthIntervalId = setInterval(updateConnectionStrengths, CONNECTION_STRENGTH_UPDATE_INTERVAL);
 
